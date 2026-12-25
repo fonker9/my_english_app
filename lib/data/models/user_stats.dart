@@ -37,12 +37,17 @@ class UserStats extends Equatable {
   @HiveField(8)
   final bool isSynced;
 
+  /// Только отвеченные автоматические проверки знакомых слов.
+  @HiveField(9)
+  final int todayChecks;
+
   const UserStats({
     this.currentStreak = 0,
     this.longestStreak = 0,
     this.lastStudyDate,
     this.todayNewWords = 0,
     this.todayReviews = 0,
+    this.todayChecks = 0,
     this.totalWordsLearned = 0,
     this.totalQuizCorrect = 0,
     this.totalQuizWrong = 0,
@@ -59,6 +64,7 @@ class UserStats extends Equatable {
     Object? lastStudyDate = _unset,
     int? todayNewWords,
     int? todayReviews,
+    int? todayChecks,
     int? totalWordsLearned,
     int? totalQuizCorrect,
     int? totalQuizWrong,
@@ -72,6 +78,7 @@ class UserStats extends Equatable {
           : lastStudyDate as DateTime?,
       todayNewWords: todayNewWords ?? this.todayNewWords,
       todayReviews: todayReviews ?? this.todayReviews,
+      todayChecks: todayChecks ?? this.todayChecks,
       totalWordsLearned: totalWordsLearned ?? this.totalWordsLearned,
       totalQuizCorrect: totalQuizCorrect ?? this.totalQuizCorrect,
       totalQuizWrong: totalQuizWrong ?? this.totalQuizWrong,
@@ -91,6 +98,7 @@ class UserStats extends Equatable {
       lastStudyDate: _parseDate(data['lastStudyDate']),
       todayNewWords: (data['todayNewWords'] as num?)?.toInt() ?? 0,
       todayReviews: (data['todayReviews'] as num?)?.toInt() ?? 0,
+      todayChecks: (data['todayChecks'] as num?)?.toInt() ?? 0,
       totalWordsLearned: (data['totalWordsLearned'] as num?)?.toInt() ?? 0,
       totalQuizCorrect: (data['totalQuizCorrect'] as num?)?.toInt() ?? 0,
       totalQuizWrong: (data['totalQuizWrong'] as num?)?.toInt() ?? 0,
@@ -107,6 +115,7 @@ class UserStats extends Equatable {
           lastStudyDate != null ? Timestamp.fromDate(lastStudyDate!) : null,
       'todayNewWords': todayNewWords,
       'todayReviews': todayReviews,
+      'todayChecks': todayChecks,
       'totalWordsLearned': totalWordsLearned,
       'totalQuizCorrect': totalQuizCorrect,
       'totalQuizWrong': totalQuizWrong,
@@ -129,6 +138,7 @@ class UserStats extends Equatable {
         lastStudyDate,
         todayNewWords,
         todayReviews,
+        todayChecks,
         totalWordsLearned,
         totalQuizCorrect,
         totalQuizWrong,

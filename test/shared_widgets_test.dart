@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
+import 'package:my_english_app/data/models/vocabulary_counts.dart';
 import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
 import 'package:my_english_app/shared/widgets/progress_bar.dart';
+import 'package:my_english_app/shared/widgets/vocabulary_bar.dart';
 import 'package:my_english_app/shared/widgets/word_card.dart';
 
 void main() {
@@ -20,6 +22,35 @@ void main() {
   Widget screen(Widget child) => MaterialApp(
     home: Scaffold(body: Center(child: child)),
   );
+
+  testWidgets('Доли изученных и знакомых слов используют общий знаменатель', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      screen(
+        const SizedBox(
+          width: 300,
+          child: VocabularyBar(
+            counts: VocabularyCounts(total: 30, mastered: 5, familiar: 15),
+            familiarLabel: 'Знакомо по тесту',
+          ),
+        ),
+      ),
+    );
+    double width(Color color) => tester
+        .getSize(
+          find.descendant(
+            of: find.byType(VocabularyBar),
+            matching: find.byWidgetPredicate(
+              (w) => w is ColoredBox && w.color == color,
+            ),
+          ),
+        )
+        .width;
+    expect(width(AppColors.success), 50);
+    expect(width(AppColors.familiar), 150);
+    expect(width(AppColors.background), 100);
+  });
 
   testWidgets('Кнопка блокирует нажатия при загрузке и без обработчика', (
     tester,
@@ -73,7 +104,7 @@ void main() {
         (WordStatus.unseen, AppColors.surface, 'Новое слово'),
         (WordStatus.learning, AppColors.primary, 'На изучении'),
         (WordStatus.review, AppColors.primary, 'На изучении'),
-        (WordStatus.mastered, AppColors.secondary, 'Изучено'),
+        (WordStatus.mastered, AppColors.success, 'Изучено'),
       ]) {
         await tester.pumpWidget(
           screen(WordCard.dictionary(word: word, status: status)),

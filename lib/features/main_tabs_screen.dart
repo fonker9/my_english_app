@@ -32,6 +32,7 @@ class MainTabsScreen extends StatelessWidget {
         context.go('/home');
       case 2:
         context.read<ProfileCubit>().loadProfile();
+        context.read<DictionaryCubit>().refreshWords();
         context.go('/profile');
     }
   }

@@ -5,9 +5,12 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/utils/russian_plurals.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
+import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
+import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
+import 'package:my_english_app/shared/widgets/vocabulary_bar.dart';
 
 /// Экран профиля пользователя со статистикой и навигацией в настройки.
 class ProfileScreen extends StatelessWidget {
@@ -53,10 +56,7 @@ class ProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Center(
-                      child: Text(
-                        'Профиль',
-                        style: AppTextStyles.screenTitle,
-                      ),
+                      child: Text('Профиль', style: AppTextStyles.screenTitle),
                     ),
                     const SizedBox(height: 24),
 
@@ -108,10 +108,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
 
                     const SizedBox(height: 24),
-                    const Text(
-                      'Статистика',
-                      style: AppTextStyles.sectionTitle,
-                    ),
+                    const Text('Статистика', style: AppTextStyles.sectionTitle),
                     const SizedBox(height: 12),
 
                     _StatTile(
@@ -123,13 +120,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
 
-                    _StatTile(
-                      icon: Icons.menu_book_rounded,
-                      iconColor: AppColors.secondary,
-                      label: 'Всего выучено',
-                      value:
-                          RussianPlurals.wordsWithCount(stats.totalWordsLearned),
-                    ),
+                    _VocabularySummary(fallback: stats.totalWordsLearned),
                     const SizedBox(height: 12),
 
                     _StatTile(
@@ -168,6 +159,63 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
+class _VocabularySummary extends StatelessWidget {
+  final int fallback;
+  const _VocabularySummary({required this.fallback});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<DictionaryCubit>().state;
+    if (state is! DictionaryLoaded || state.vocabulary.familiar == 0) {
+      return _StatTile(
+        icon: Icons.menu_book_rounded,
+        iconColor: AppColors.success,
+        label: 'Изучено',
+        value: RussianPlurals.wordsWithCount(
+          state is DictionaryLoaded ? state.vocabulary.mastered : fallback,
+        ),
+      );
+    }
+    final counts = state.vocabulary;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Словарный запас', style: AppTextStyles.daysOneTitle),
+          const SizedBox(height: 4),
+          Text(
+            'Оценка · ${RussianPlurals.wordsWithCount(counts.known)}',
+            style: AppTextStyles.swipeReviewHint,
+          ),
+          const SizedBox(height: 14),
+          VocabularyBar(
+            counts: counts,
+            familiarLabel: state.familiarLabel,
+            height: 10,
+          ),
+          const SizedBox(height: 12),
+          _line('Изучено', AppColors.success, counts.mastered),
+          const SizedBox(height: 6),
+          _line(state.familiarLabel, AppColors.familiar, counts.familiar),
+        ],
+      ),
+    );
+  }
+
+  Widget _line(String label, Color color, int count) => Row(
+    children: [
+      Expanded(child: VocabularyLabel(label, color: color)),
+      const SizedBox(width: 8),
+      Text('$count', style: AppTextStyles.profileStatValue),
+    ],
+  );
+}
+
 class _StatTile extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
@@ -201,16 +249,8 @@ class _StatTile extends StatelessWidget {
             child: Icon(icon, color: iconColor, size: 24),
           ),
           const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              label,
-              style: AppTextStyles.profileStatLabel,
-            ),
-          ),
-          Text(
-            value,
-            style: AppTextStyles.profileStatValue,
-          ),
+          Expanded(child: Text(label, style: AppTextStyles.profileStatLabel)),
+          Text(value, style: AppTextStyles.profileStatValue),
         ],
       ),
     );

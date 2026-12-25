@@ -24,13 +24,14 @@ class UserStatsAdapter extends TypeAdapter<UserStats> {
       totalQuizCorrect: (fields[6] as int?) ?? 0,
       totalQuizWrong: (fields[7] as int?) ?? 0,
       isSynced: (fields[8] as bool?) ?? true,
+      todayChecks: (fields[9] as int?) ?? 0,
     );
   }
 
   @override
   void write(BinaryWriter writer, UserStats obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.currentStreak)
       ..writeByte(1)
@@ -48,7 +49,9 @@ class UserStatsAdapter extends TypeAdapter<UserStats> {
       ..writeByte(7)
       ..write(obj.totalQuizWrong)
       ..writeByte(8)
-      ..write(obj.isSynced);
+      ..write(obj.isSynced)
+      ..writeByte(9)
+      ..write(obj.todayChecks);
   }
 
   @override

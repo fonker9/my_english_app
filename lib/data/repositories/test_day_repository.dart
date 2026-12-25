@@ -54,6 +54,10 @@ class TestDayRepository implements ProgressRepository {
       _testing(uid) ? Map.of(_words) : _real.getLocalProgress(uid);
 
   @override
+  WordProgress? getLocalWordProgress(String uid, int wordId) =>
+      _testing(uid) ? _words[wordId] : _real.getLocalWordProgress(uid, wordId);
+
+  @override
   UserStats getLocalStats(String uid) =>
       _testing(uid) ? _stats : _real.getLocalStats(uid);
 

@@ -46,6 +46,10 @@ class AppColors {
   /// Цвет успешного ответа (квиз, написание).
   static const Color success = Color(0xFF4B7C0C);
 
+  /// Предварительная оценка знания слова по уровню карточек.
+  static const Color familiar = Color(0xFF3986AD);
+  static const Color familiarCard = Color(0xFFD8EAF1);
+
   /// Цвет ошибочного ответа (квиз, написание).
   static const Color error = primary;
 

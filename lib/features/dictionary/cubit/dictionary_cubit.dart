@@ -1,19 +1,24 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
+import 'package:my_english_app/data/models/card_plan.dart';
+import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/auth_repository.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
+import 'package:my_english_app/data/repositories/settings_repository.dart';
 import 'package:my_english_app/data/repositories/words_repository.dart';
+import 'package:my_english_app/features/learning/card_session.dart';
 import 'dictionary_state.dart';
 
 /// Кубит управления словарём: загрузка слов, прогресса и фильтрация по уровням/темам.
 class DictionaryCubit extends Cubit<DictionaryState> {
-  static const List<String> cefrLevels = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2'];
+  static const List<String> cefrLevels = CardPlan.levels;
 
   final WordsRepository _wordsRepository;
   final ProgressRepository _progressRepository;
   final AuthRepository _authRepository;
+  final SettingsRepository? _settings;
 
   StreamSubscription<String>? _cloudUpdatesSub;
   String? _pendingLevel;
@@ -23,8 +28,9 @@ class DictionaryCubit extends Cubit<DictionaryState> {
     this._wordsRepository,
     this._progressRepository, [
     AuthRepository? authRepository,
-  ])  : _authRepository = authRepository ?? sl<AuthRepository>(),
-        super(const DictionaryLoading()) {
+    this._settings,
+  ]) : _authRepository = authRepository ?? sl<AuthRepository>(),
+       super(const DictionaryLoading()) {
     _cloudUpdatesSub = _progressRepository.cloudUpdates.listen((updatedUid) {
       if (isClosed || updatedUid != _authRepository.currentUid) return;
       if (state is DictionaryLoaded) {
@@ -52,13 +58,15 @@ class DictionaryCubit extends Cubit<DictionaryState> {
       final words = await _wordsRepository.getAllWords();
       final topics = _wordsRepository.getAvailableTopics();
       final progressMap = await _progressRepository.loadAllProgress(uid);
-      if (isClosed || uid != _authRepository.currentUid ||
+      if (isClosed ||
+          uid != _authRepository.currentUid ||
           !identical(day, _progressRepository.studyDay)) {
         return;
       }
 
       emit(
         DictionaryLoaded(
+          cardPlan: _settings?.cardPlan(uid) ?? const CardPlan.beginner(),
           studyDay: day,
           allWords: words,
           progressMap: progressMap,
@@ -86,13 +94,67 @@ class DictionaryCubit extends Cubit<DictionaryState> {
 
       final day = _progressRepository.studyDay;
       final progressMap = await _progressRepository.loadAllProgress(uid);
-      if (isClosed || uid != _authRepository.currentUid ||
+      if (isClosed ||
+          uid != _authRepository.currentUid ||
           !identical(day, _progressRepository.studyDay)) {
         return;
       }
-      emit(currentState.copyWith(progressMap: progressMap, studyDay: day));
+      emit(
+        currentState.copyWith(
+          progressMap: progressMap,
+          studyDay: day,
+          cardPlan: _settings?.cardPlan(uid),
+        ),
+      );
     } catch (e) {
       emit(DictionaryError('Ошибка обновления словаря: $e'));
+    }
+  }
+
+  /// Из словаря можно уточнить только ещё не подтверждённую оценку.
+  bool resolveFamiliar(Word word, {required bool known}) {
+    final uid = _authRepository.currentUid;
+    final current = state;
+    if (uid == null ||
+        current is! DictionaryLoaded ||
+        !current.isFamiliar(word) ||
+        !identical(current.studyDay, _progressRepository.studyDay)) {
+      return false;
+    }
+    final answer = CardSession.record(
+      _progressRepository,
+      uid,
+      word.id,
+      known: known,
+      source: CardSource.dictionary,
+    );
+    if (answer == null) return false;
+    emit(
+      current.copyWith(
+        progressMap: {...current.progressMap, word.id: answer.word},
+      ),
+    );
+    return true;
+  }
+
+  Future<bool> setAutoChecks(bool enabled) async {
+    final uid = _authRepository.currentUid;
+    final current = state;
+    final settings = _settings;
+    if (uid == null || current is! DictionaryLoaded || settings == null) {
+      return false;
+    }
+    final plan = current.cardPlan.withOptions(autoChecks: enabled);
+    try {
+      await settings.saveCardPlan(uid, plan);
+      if (isClosed || uid != _authRepository.currentUid) return false;
+      final latest = state;
+      if (latest is DictionaryLoaded) {
+        emit(latest.copyWith(cardPlan: settings.cardPlan(uid)));
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

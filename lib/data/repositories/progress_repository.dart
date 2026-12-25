@@ -18,6 +18,9 @@ abstract class ProgressRepository {
   /// Синхронно возвращает закэшированный прогресс из Hive без запуска синхронизации.
   Map<int, WordProgress> getLocalProgress(String uid);
 
+  /// Проверяет актуальный статус без чтения всей коллекции при каждом свайпе.
+  WordProgress? getLocalWordProgress(String uid, int wordId);
+
   /// Синхронно возвращает локальную статистику из Hive без запуска синхронизации.
   UserStats getLocalStats(String uid);
 
@@ -62,6 +65,10 @@ class ProgressRepositoryImpl implements ProgressRepository {
   @override
   Map<int, WordProgress> getLocalProgress(String uid) =>
       _localSource.getAllProgress(uid);
+
+  @override
+  WordProgress? getLocalWordProgress(String uid, int wordId) =>
+      _localSource.getWordProgress(uid, wordId);
 
   @override
   UserStats getLocalStats(String uid) => _localSource.getStats(uid);

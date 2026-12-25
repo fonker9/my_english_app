@@ -5,7 +5,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
-import 'package:my_english_app/shared/widgets/progress_bar.dart';
+import 'package:my_english_app/shared/widgets/vocabulary_bar.dart';
 
 /// Главный экран словаря с переключением «По уровням» и «По темам».
 class DictionaryMainScreen extends StatelessWidget {
@@ -15,7 +15,7 @@ class DictionaryMainScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold( 
+    return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: BlocBuilder<DictionaryCubit, DictionaryState>(
@@ -25,6 +25,7 @@ class DictionaryMainScreen extends StatelessWidget {
               next is! DictionaryLoaded ||
               previous.filterMode != next.filterMode ||
               previous.allWords != next.allWords ||
+              previous.cardPlan != next.cardPlan ||
               previous.availableTopics != next.availableTopics ||
               previous.progressMap != next.progressMap,
           builder: (context, state) {
@@ -38,15 +39,13 @@ class DictionaryMainScreen extends StatelessWidget {
 
             if (state is DictionaryError) {
               return Center(
-                child: Text(
-                  state.message,
-                  style: AppTextStyles.statusMessage,
-                ),
+                child: Text(state.message, style: AppTextStyles.statusMessage),
               );
             }
 
             if (state is DictionaryLoaded) {
-              final isByLevel = state.filterMode == DictionaryFilterMode.byLevel;
+              final isByLevel =
+                  state.filterMode == DictionaryFilterMode.byLevel;
 
               return Padding(
                 padding: const EdgeInsets.symmetric(
@@ -58,10 +57,7 @@ class DictionaryMainScreen extends StatelessWidget {
                   children: [
                     const SizedBox(height: 16),
                     const Center(
-                      child: Text(
-                        'Словарь',
-                        style: AppTextStyles.screenTitle,
-                      ),
+                      child: Text('Словарь', style: AppTextStyles.screenTitle),
                     ),
                     const SizedBox(height: 16),
 
@@ -97,16 +93,23 @@ class DictionaryMainScreen extends StatelessWidget {
                     ),
 
                     const SizedBox(height: 16),
-                    Center(
-                      child: Text(
-                        isByLevel
-                            ? 'Выберите словарь под уровень английского'
-                            : 'Выберите словарь по интересующей теме',
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.screenSubtitle,
-                      ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 16,
+                      runSpacing: 6,
+                      children: [
+                        const VocabularyLabel(
+                          'Изучено',
+                          color: AppColors.success,
+                        ),
+                        if (state.vocabulary.familiar > 0)
+                          VocabularyLabel(
+                            state.familiarLabel,
+                            color: AppColors.familiar,
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
 
                     Expanded(
                       child: isByLevel
@@ -132,8 +135,7 @@ class DictionaryMainScreen extends StatelessWidget {
       itemBuilder: (context, index) {
         final levelName = _levels[index];
         final badgeColor = AppColors.levelColor(levelName);
-        final totalCount = state.totalWordsForLevel(levelName);
-        final masteredCount = state.masteredWordsForLevel(levelName);
+        final counts = state.countsForLevel(levelName);
 
         return GestureDetector(
           onTap: () => context.push('/dictionary/$levelName'),
@@ -153,10 +155,7 @@ class DictionaryMainScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Center(
-                    child: Text(
-                      levelName,
-                      style: AppTextStyles.levelBadge,
-                    ),
+                    child: Text(levelName, style: AppTextStyles.levelBadge),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -169,24 +168,21 @@ class DictionaryMainScreen extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '$totalCount слов',
+                              '${counts.total} слов',
                               style: AppTextStyles.daysOneTitle,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '$masteredCount / $totalCount',
+                            '${counts.known} / ${counts.total}',
                             style: AppTextStyles.cardMeta,
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
-                      ProgressBar(
-                        current: masteredCount,
-                        total: totalCount,
-                        height: 6,
-                        color: badgeColor,
-                        backgroundColor: AppColors.background,
+                      VocabularyBar(
+                        counts: counts,
+                        familiarLabel: state.familiarLabel,
                       ),
                     ],
                   ),
@@ -203,10 +199,7 @@ class DictionaryMainScreen extends StatelessWidget {
     final topics = state.availableTopics;
     if (topics.isEmpty) {
       return const Center(
-        child: Text(
-          'Темы пока не загружены',
-          style: AppTextStyles.emptyList,
-        ),
+        child: Text('Темы пока не загружены', style: AppTextStyles.emptyList),
       );
     }
 
@@ -215,11 +208,11 @@ class DictionaryMainScreen extends StatelessWidget {
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
         final topic = topics[index];
-        final totalCount = state.totalWordsForTopic(topic);
-        final masteredCount = state.masteredWordsForTopic(topic);
+        final counts = state.countsForTopic(topic);
 
         return GestureDetector(
-          onTap: () => context.push('/dictionary/${Uri.encodeComponent(topic)}'),
+          onTap: () =>
+              context.push('/dictionary/${Uri.encodeComponent(topic)}'),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -257,22 +250,20 @@ class DictionaryMainScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '$masteredCount / $totalCount',
+                            '${counts.known} / ${counts.total}',
                             style: AppTextStyles.cardMeta,
                           ),
                         ],
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$totalCount слов',
+                        '${counts.total} слов',
                         style: AppTextStyles.cardMeta,
                       ),
                       const SizedBox(height: 6),
-                      ProgressBar(
-                        current: masteredCount,
-                        total: totalCount,
-                        height: 6,
-                        backgroundColor: AppColors.background,
+                      VocabularyBar(
+                        counts: counts,
+                        familiarLabel: state.familiarLabel,
                       ),
                     ],
                   ),

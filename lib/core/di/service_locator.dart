@@ -17,6 +17,7 @@ import '../../features/learning/cubit/review_schedule_cubit.dart';
 import '../../features/learning/cubit/swipe_cubit.dart';
 import '../../features/learning/cubit/writing_cubit.dart';
 import '../../features/notifications/notification_service.dart';
+import '../../features/placement/cubit/placement_cubit.dart';
 import '../../features/profile/cubit/profile_cubit.dart';
 import '../../features/profile/cubit/study_day_cubit.dart';
 import '../sync/sync_service.dart';
@@ -70,6 +71,14 @@ Future<void> initDependencies() async {
   // --- Cubits ---
   sl.registerFactory(() => AuthCubit(sl<AuthRepository>()));
   sl.registerFactory(
+    () => PlacementCubit(
+      sl<WordsRepository>(),
+      sl<SettingsRepository>(),
+      sl<ProgressRepository>(),
+      sl<AuthRepository>(),
+    ),
+  );
+  sl.registerFactory(
     () => ReviewScheduleCubit(
       sl<WordsRepository>(),
       sl<ProgressRepository>(),
@@ -99,6 +108,8 @@ Future<void> initDependencies() async {
     () => DictionaryCubit(
       sl<WordsRepository>(),
       sl<ProgressRepository>(),
+      sl<AuthRepository>(),
+      sl<SettingsRepository>(),
     ),
   );
   sl.registerFactory(

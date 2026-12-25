@@ -10,20 +10,28 @@ class WordCard extends StatelessWidget {
     super.key,
     required this.word,
     required WordStatus this.status,
+    this.familiarLabel,
   });
 
-  const WordCard.result({super.key, required this.word}) : status = null;
+  const WordCard.result({super.key, required this.word})
+    : status = null,
+      familiarLabel = null;
 
   final Word word;
   final WordStatus? status;
+  final String? familiarLabel;
 
   @override
   Widget build(BuildContext context) {
     final (accent, label) = switch (status) {
+      WordStatus.unseen when familiarLabel != null => (
+        AppColors.familiar,
+        familiarLabel,
+      ),
       WordStatus.unseen => (AppColors.surface, 'Новое слово'),
       WordStatus.learning ||
       WordStatus.review => (AppColors.primary, 'На изучении'),
-      WordStatus.mastered => (AppColors.secondary, 'Изучено'),
+      WordStatus.mastered => (AppColors.success, 'Изучено'),
       null => (null, null),
     };
     return Container(
@@ -52,7 +60,23 @@ class WordCard extends StatelessWidget {
                 ),
               ],
             )
-          : Semantics(container: true, label: label, child: _dictionaryEntry()),
+          : Semantics(
+              container: true,
+              label: label,
+              child: familiarLabel == null
+                  ? _dictionaryEntry()
+                  : Row(
+                      children: [
+                        Expanded(child: _dictionaryEntry()),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.familiar,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+            ),
     );
   }
 

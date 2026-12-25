@@ -27,6 +27,8 @@ class SwipeError extends SwipeState {
 /// Активная сессия свайп-карточек.
 class SwipeLoaded extends SwipeState {
   final List<Word> words;
+  final Set<int> checkIds;
+  bool get isCheck => checkIds.contains(words[currentIndex].id);
   final int currentIndex;
   final int learnedCount;
   final int dailyGoal;
@@ -35,6 +37,7 @@ class SwipeLoaded extends SwipeState {
 
   const SwipeLoaded({
     required this.words,
+    this.checkIds = const {},
     required this.currentIndex,
     required this.learnedCount,
     required this.dailyGoal,
@@ -52,6 +55,7 @@ class SwipeLoaded extends SwipeState {
   }) {
     return SwipeLoaded(
       words: words ?? this.words,
+      checkIds: checkIds,
       currentIndex: currentIndex ?? this.currentIndex,
       learnedCount: learnedCount ?? this.learnedCount,
       dailyGoal: dailyGoal ?? this.dailyGoal,
@@ -63,6 +67,7 @@ class SwipeLoaded extends SwipeState {
   @override
   List<Object?> get props => [
         words,
+        checkIds,
         currentIndex,
         learnedCount,
         dailyGoal,
@@ -77,12 +82,14 @@ class SwipeFinished extends SwipeState {
   final int dailyGoal;
   final int sessionKnowCount;
   final int sessionLearnCount;
+  final int sessionChecks;
 
   const SwipeFinished({
     required this.learnedCount,
     required this.dailyGoal,
     this.sessionKnowCount = 0,
     this.sessionLearnCount = 0,
+    this.sessionChecks = 0,
   });
 
   bool get goalReached => learnedCount >= dailyGoal;
@@ -94,6 +101,7 @@ class SwipeFinished extends SwipeState {
         dailyGoal,
         sessionKnowCount,
         sessionLearnCount,
+        sessionChecks,
       ];
 }
 

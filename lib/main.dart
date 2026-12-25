@@ -31,6 +31,7 @@ Future<void> _initializeApp() async {
   await Hive.openBox<WordProgress>(HiveProgressSource.wordProgressBoxName);
   await Hive.openBox<UserStats>(HiveProgressSource.userStatsBoxName);
   await Hive.openBox<UserSettings>(HiveSettingsSource.userSettingsBoxName);
+  await Hive.openBox<Map>(HiveSettingsSource.cardPlansBoxName);
 
   // 3. DI (GetIt)
   await initDependencies();

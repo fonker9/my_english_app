@@ -6,6 +6,7 @@ import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/utils/russian_plurals.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
+import 'package:my_english_app/features/learning/card_session.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/learning/ui/review_mode.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
@@ -17,6 +18,9 @@ class LearningHubScreen extends StatelessWidget {
   const LearningHubScreen({super.key});
 
   Future<void> _openMode(BuildContext context, String route) async {
+    if (route == '/learning/swipe') {
+      context.read<SwipeCubit>().refreshWords();
+    }
     await context.push(route);
     if (!context.mounted) return;
     context.read<DictionaryCubit>().refreshWords();
@@ -54,7 +58,7 @@ class LearningHubScreen extends StatelessWidget {
                 child: BlocBuilder<DictionaryCubit, DictionaryState>(
                   builder: (context, state) {
                     final unseenCount = state is DictionaryLoaded
-                        ? state.unseenWordsCount
+                        ? state.availableCardCount
                         : null;
                     // У квиза и написания общая очередь, как на главной.
                     final dueCount = state is DictionaryLoaded
@@ -88,6 +92,13 @@ class LearningHubScreen extends StatelessWidget {
                                   goal: profile.dailyGoal,
                                   completedLabel: 'Цель выполнена!',
                                   unseenCount: unseenCount,
+                                  hasChecks:
+                                      unseenCount == 0 &&
+                                      state is DictionaryLoaded &&
+                                      state.cardPlan.autoChecks &&
+                                      state.vocabulary.familiar > 0 &&
+                                      profile.stats.todayChecks <
+                                          CardSession.checksPerDay,
                                 ),
                         ),
                         const SizedBox(height: 24),
@@ -134,12 +145,14 @@ class _ModeProgress extends StatelessWidget {
     required this.goal,
     required this.completedLabel,
     this.unseenCount,
+    this.hasChecks = false,
   });
 
   final int current;
   final int goal;
   final String completedLabel;
   final int? unseenCount;
+  final bool hasChecks;
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +163,7 @@ class _ModeProgress extends StatelessWidget {
     final completed = remaining == 0;
     final label = switch (unseenCount) {
       _ when completed => completedLabel,
-      0 => 'Нет новых слов',
+      0 => hasChecks ? 'Проверка знакомых слов' : 'Нет новых слов',
       final int count when count < remaining =>
         'Доступно ${RussianPlurals.wordsWithCount(count)}',
       _ => 'Осталось ${RussianPlurals.wordsWithCount(remaining)}',

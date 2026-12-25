@@ -9,6 +9,8 @@ class AppTextStyles {
   static const String fontProstoOne = 'Prosto One';
   static const String fontDaysOne = 'Days One';
   static const String fontSfPro = 'SF Pro Display';
+  // В файле SF Pro отсутствует часть символов фонетической транскрипции.
+  static const _phoneticFallback = ['Roboto', 'Arial'];
 
   // --- Заголовки ---
 
@@ -171,6 +173,7 @@ class AppTextStyles {
   /// Перевод слова в списке словаря.
   static const TextStyle wordTranslation = TextStyle(
     fontFamily: fontSfPro,
+    fontFamilyFallback: _phoneticFallback,
     fontSize: 14,
     color: AppColors.subtitleText,
   );
@@ -204,6 +207,10 @@ class AppTextStyles {
   static final dailyRemaining = dailyCounter.copyWith(color: AppColors.success);
   static final swipeResultCount = daysOneTitle.copyWith(fontSize: 29);
   static final swipeReviewHint = wordTranslation.copyWith(fontSize: 16);
+  static final placementWord = daysOneTitle.copyWith(fontSize: 30);
+  static final placementSentence = quizOption.copyWith(fontSize: 21, height: 1.3);
+  static final placementLevel = daysOneTitle.copyWith(fontSize: 42, color: AppColors.background);
+  static final placementBadge = segmentSelected.copyWith(fontFamily: fontDaysOne);
 
   /// Сообщение об отсутствии новых слов.
   static const TextStyle emptyLearningMessage = TextStyle(
@@ -230,6 +237,7 @@ class AppTextStyles {
   /// Мелкая мета-информация карточки (прогресс уровня, часть речи, транскрипция).
   static const TextStyle cardMeta = TextStyle(
     fontFamily: fontSfPro,
+    fontFamilyFallback: _phoneticFallback,
     fontSize: 12,
     color: AppColors.subtitleText,
   );

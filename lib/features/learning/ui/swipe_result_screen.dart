@@ -92,6 +92,14 @@ class SwipeResultScreen extends StatelessWidget {
             ],
           ),
         ],
+        if (result.sessionChecks > 0) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Из них проверочных — ${result.sessionChecks}',
+            style: AppTextStyles.wordTranslation,
+            textAlign: TextAlign.center,
+          ),
+        ],
         if (result.sessionLearnCount > 0) ...[
           SizedBox(height: gap),
           Row(

@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:my_english_app/core/srs/study_day.dart';
+import 'package:my_english_app/data/models/card_plan.dart';
+import 'package:my_english_app/data/models/vocabulary_counts.dart';
 import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
@@ -32,6 +34,7 @@ class DictionaryLoaded extends DictionaryState {
   final String? selectedTopic;
   final String searchQuery;
   final StudyDay studyDay;
+  final CardPlan cardPlan;
 
   DictionaryLoaded({
     required this.allWords,
@@ -42,6 +45,7 @@ class DictionaryLoaded extends DictionaryState {
     this.selectedTopic,
     this.searchQuery = '',
     this.studyDay = const StudyDay(),
+    this.cardPlan = const CardPlan.beginner(),
   });
 
   /// Возвращает текущий статус изучения слова [wordId].
@@ -51,6 +55,49 @@ class DictionaryLoaded extends DictionaryState {
   /// Общее количество ещё не изученных слов (`unseen`).
   int get unseenWordsCount =>
       allWords.where((word) => statusOf(word.id) == WordStatus.unseen).length;
+
+  bool isFamiliar(Word word) => cardPlan.isFamiliar(word, statusOf(word.id));
+  String get familiarLabel =>
+      cardPlan.fromTest ? 'Знакомо по тесту' : 'Знакомо по уровню';
+
+  /// В словаре остаются все слова, в обучении учитываем выбранный старт.
+  int get availableCardCount => allWords
+      .where(
+        (word) =>
+            statusOf(word.id) == WordStatus.unseen && cardPlan.includes(word),
+      )
+      .length;
+
+  VocabularyCounts _count(Iterable<Word> words) {
+    var total = 0;
+    var mastered = 0;
+    var familiar = 0;
+    for (final word in words) {
+      total++;
+      if (statusOf(word.id) == WordStatus.mastered) {
+        mastered++;
+      } else if (isFamiliar(word)) {
+        familiar++;
+      }
+    }
+    return VocabularyCounts(
+      total: total,
+      mastered: mastered,
+      familiar: familiar,
+    );
+  }
+
+  late final vocabulary = _count(allWords);
+
+  VocabularyCounts countsForLevel(String level) {
+    final key = level.toLowerCase();
+    return _count(allWords.where((w) => w.level.toLowerCase() == key));
+  }
+
+  VocabularyCounts countsForTopic(String topic) {
+    final key = topic.toLowerCase();
+    return _count(allWords.where((w) => w.topic.toLowerCase() == key));
+  }
 
   /// Количество слов, готовых к повторению в Квизе и Написании сегодня.
   int get dueForReviewCount {
@@ -67,16 +114,22 @@ class DictionaryLoaded extends DictionaryState {
 
   List<Word> get learningWordsFiltered => _selection.learning;
   List<Word> get masteredWordsFiltered => _selection.mastered;
+  List<Word> get familiarWordsFiltered => _selection.familiar;
+  late final knownWordsFiltered = List<Word>.unmodifiable([
+    ...masteredWordsFiltered,
+    ...familiarWordsFiltered,
+  ]);
   List<Word> get newWordsFiltered => _selection.unseen;
   int get totalWordsInSelection => _selection.total;
-  int get masteredWordsInSelection => _selection.masteredTotal;
+  int get knownWordsInSelection => _selection.knownTotal;
 
   ({
     List<Word> learning,
     List<Word> mastered,
+    List<Word> familiar,
     List<Word> unseen,
     int total,
-    int masteredTotal,
+    int knownTotal,
   })
   _groupSelection() {
     final level = selectedLevel?.toLowerCase();
@@ -84,9 +137,10 @@ class DictionaryLoaded extends DictionaryState {
     final query = searchQuery.trim().toLowerCase();
     final learning = <Word>[];
     final mastered = <Word>[];
+    final familiar = <Word>[];
     final unseen = <Word>[];
     var total = 0;
-    var masteredTotal = 0;
+    var knownTotal = 0;
 
     for (final word in allWords) {
       if (level != null && word.level.toLowerCase() != level) continue;
@@ -94,7 +148,8 @@ class DictionaryLoaded extends DictionaryState {
       final status = statusOf(word.id);
       // Поиск влияет на вкладки, но не на прогресс в заголовке.
       total++;
-      if (status == WordStatus.mastered) masteredTotal++;
+      final estimated = cardPlan.isFamiliar(word, status);
+      if (status == WordStatus.mastered || estimated) knownTotal++;
       if (query.isNotEmpty &&
           !word.en.toLowerCase().contains(query) &&
           !word.ru.toLowerCase().contains(query)) {
@@ -106,52 +161,17 @@ class DictionaryLoaded extends DictionaryState {
         case WordStatus.mastered:
           mastered.add(word);
         case WordStatus.unseen:
-          unseen.add(word);
+          (estimated ? familiar : unseen).add(word);
       }
     }
     return (
       learning: List<Word>.unmodifiable(learning),
       mastered: List<Word>.unmodifiable(mastered),
+      familiar: List<Word>.unmodifiable(familiar),
       unseen: List<Word>.unmodifiable(unseen),
       total: total,
-      masteredTotal: masteredTotal,
+      knownTotal: knownTotal,
     );
-  }
-
-  /// Количество всех слов для уровня [level].
-  int totalWordsForLevel(String level) {
-    final normalized = level.toLowerCase();
-    return allWords.where((w) => w.level.toLowerCase() == normalized).length;
-  }
-
-  /// Количество изученных (`mastered`) слов для уровня [level].
-  int masteredWordsForLevel(String level) {
-    final normalized = level.toLowerCase();
-    return allWords
-        .where(
-          (w) =>
-              w.level.toLowerCase() == normalized &&
-              statusOf(w.id) == WordStatus.mastered,
-        )
-        .length;
-  }
-
-  /// Количество всех слов для темы [topic].
-  int totalWordsForTopic(String topic) {
-    final normalized = topic.toLowerCase();
-    return allWords.where((w) => w.topic.toLowerCase() == normalized).length;
-  }
-
-  /// Количество изученных (`mastered`) слов для темы [topic].
-  int masteredWordsForTopic(String topic) {
-    final normalized = topic.toLowerCase();
-    return allWords
-        .where(
-          (w) =>
-              w.topic.toLowerCase() == normalized &&
-              statusOf(w.id) == WordStatus.mastered,
-        )
-        .length;
   }
 
   DictionaryLoaded copyWith({
@@ -163,6 +183,7 @@ class DictionaryLoaded extends DictionaryState {
     Object? selectedTopic = _unset,
     String? searchQuery,
     StudyDay? studyDay,
+    CardPlan? cardPlan,
   }) {
     return DictionaryLoaded(
       allWords: allWords ?? this.allWords,
@@ -177,6 +198,7 @@ class DictionaryLoaded extends DictionaryState {
           : selectedTopic as String?,
       searchQuery: searchQuery ?? this.searchQuery,
       studyDay: studyDay ?? this.studyDay,
+      cardPlan: cardPlan ?? this.cardPlan,
     );
   }
 
@@ -190,6 +212,7 @@ class DictionaryLoaded extends DictionaryState {
     selectedTopic,
     searchQuery,
     studyDay,
+    cardPlan,
   ];
 }
 

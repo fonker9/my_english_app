@@ -7,6 +7,10 @@ import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/dictionary/ui/dictionary_main_screen.dart';
+import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
+import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
+import 'package:my_english_app/shared/widgets/vocabulary_bar.dart';
 import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран списка слов выбранного уровня или темы с вкладками по статусам.
@@ -77,7 +81,7 @@ class _WordTabs extends StatefulWidget {
 
   List<List<Word>> get groups => [
     state.learningWordsFiltered,
-    state.masteredWordsFiltered,
+    state.knownWordsFiltered,
     state.newWordsFiltered,
   ];
 
@@ -92,7 +96,7 @@ class _WordTabs extends StatefulWidget {
 
 class _WordTabsState extends State<_WordTabs>
     with SingleTickerProviderStateMixin {
-  static const _titles = ['На изучении', 'Изучено', 'Новые'];
+  static const _titles = ['На изучении', 'Знаю', 'Новые'];
   late final TabController _tabs;
   late final TextEditingController _search;
 
@@ -112,8 +116,12 @@ class _WordTabsState extends State<_WordTabs>
     super.didUpdateWidget(oldWidget);
     final query = widget.state.searchQuery;
     // Если совпадения есть только в другой вкладке, сразу показываем их.
-    if (query != oldWidget.state.searchQuery &&
-        query.trim().isNotEmpty &&
+    final searchChanged =
+        query != oldWidget.state.searchQuery && query.trim().isNotEmpty;
+    final movedLastWord =
+        query == oldWidget.state.searchQuery &&
+        oldWidget.groups[_tabs.index].isNotEmpty;
+    if ((searchChanged || movedLastWord) &&
         widget.groups[_tabs.index].isEmpty &&
         widget.groups.any((words) => words.isNotEmpty)) {
       _tabs.index = widget.firstNonEmpty;
@@ -157,7 +165,7 @@ class _WordTabsState extends State<_WordTabs>
               ),
               const SizedBox(width: 8),
               Text(
-                '${state.masteredWordsInSelection} / ${state.totalWordsInSelection}',
+                '${state.knownWordsInSelection} / ${state.totalWordsInSelection}',
                 style: AppTextStyles.daysOneTitle,
               ),
             ],
@@ -269,7 +277,89 @@ class _WordTabsState extends State<_WordTabs>
     );
   }
 
-  Widget _buildWordList(List<Word> words, int index, String query) {
+  Future<void> _checkWord(Word word) async {
+    FocusScope.of(context).unfocus();
+    final known = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.background,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: VocabularyLabel(
+                  widget.state.familiarLabel,
+                  color: AppColors.familiar,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                word.en,
+                style: AppTextStyles.screenTitle,
+                textAlign: TextAlign.center,
+              ),
+              if (word.transcription.isNotEmpty)
+                Text(
+                  word.transcription,
+                  style: AppTextStyles.wordTranslation,
+                  textAlign: TextAlign.center,
+                ),
+              const SizedBox(height: 6),
+              Text(
+                word.ru,
+                style: AppTextStyles.prostoBodyLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              AppButton(
+                label: 'Добавить в изучение',
+                onPressed: () => sheet.pop(false),
+              ),
+              const SizedBox(height: 10),
+              AppButton(
+                label: 'Я знаю это слово',
+                color: AppColors.secondary,
+                onPressed: () => sheet.pop(true),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Дневной лимит не изменится',
+                style: AppTextStyles.wordTranslation,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || known == null) return;
+    final dictionary = context.read<DictionaryCubit>();
+    final saved = dictionary.resolveFamiliar(word, known: known);
+    if (!saved) dictionary.refreshWords();
+    context.read<SwipeCubit>().refreshWords();
+    context.read<ProfileCubit>().loadProfile();
+    final message = !saved
+        ? 'Статус слова изменился'
+        : known
+        ? '«${word.en}» теперь в изученных словах'
+        : '«${word.en}» добавлено в изучение';
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message, style: AppTextStyles.snackbar),
+          backgroundColor: AppColors.primary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  Widget _buildWordList(List<Word> words, int tab, String query) {
     if (words.isEmpty) {
       return Center(
         child: Text(
@@ -281,7 +371,7 @@ class _WordTabsState extends State<_WordTabs>
 
     return ListView.separated(
       // У каждой вкладки своя позиция. Поиск не сбивает основной список.
-      key: PageStorageKey((widget.title, index, query)),
+      key: PageStorageKey((widget.title, tab, query)),
       primary: false,
       padding: const EdgeInsets.only(bottom: 16),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -289,9 +379,43 @@ class _WordTabsState extends State<_WordTabs>
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final word = words[index];
-        return WordCard.dictionary(
+        final state = widget.state;
+        final familiar = state.isFamiliar(word);
+        final card = WordCard.dictionary(
           word: word,
-          status: widget.state.statusOf(word.id),
+          status: state.statusOf(word.id),
+          familiarLabel: familiar ? state.familiarLabel : null,
+        );
+        if (tab != 1) return card;
+        final entry = familiar
+            ? Semantics(
+                button: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _checkWord(word),
+                  child: card,
+                ),
+              )
+            : card;
+        if (index != 0 && index != state.masteredWordsFiltered.length) {
+          return entry;
+        }
+        final label = familiar ? state.familiarLabel : 'Изучено';
+        final count = familiar
+            ? state.familiarWordsFiltered.length
+            : state.masteredWordsFiltered.length;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 10),
+              child: VocabularyLabel(
+                '$label ($count)',
+                color: familiar ? AppColors.familiar : AppColors.success,
+              ),
+            ),
+            entry,
+          ],
         );
       },
     );

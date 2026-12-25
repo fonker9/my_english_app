@@ -7,6 +7,8 @@ import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/data/models/user_settings.dart';
 import 'package:my_english_app/data/repositories/settings_repository.dart';
+import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
+import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/notifications/notification_service.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
@@ -28,6 +30,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final SettingsRepository _settingsRepository;
   UserSettings _settings = UserSettings.defaults();
   bool _isLoading = true;
+  bool _changingChecks = false;
+
+  Future<void> _toggleChecks(bool enabled) async {
+    setState(() => _changingChecks = true);
+    final saved = await context.read<DictionaryCubit>().setAutoChecks(enabled);
+    if (!mounted) return;
+    setState(() => _changingChecks = false);
+    if (saved) {
+      context.read<SwipeCubit>().refreshWords();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Не удалось сохранить настройку',
+            style: AppTextStyles.snackbar,
+          ),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -53,8 +76,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _settingsRepository.saveSettings(effectiveSettings);
 
     if (sl.isRegistered<NotificationService>()) {
-      final granted =
-          await sl<NotificationService>().applySettings(effectiveSettings);
+      final granted = await sl<NotificationService>().applySettings(
+        effectiveSettings,
+      );
       if (effectiveSettings.notificationsEnabled && !granted && mounted) {
         effectiveSettings = effectiveSettings.copyWith(
           notificationsEnabled: false,
@@ -84,17 +108,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _pickNotificationTime() async {
     final initial = _settings.notificationTime ?? _defaultTime;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked == null || !mounted) return;
 
     await _saveSettings(
-      _settings.copyWith(
-        notificationTime: picked,
-        notificationsEnabled: true,
-      ),
+      _settings.copyWith(notificationTime: picked, notificationsEnabled: true),
     );
   }
 
@@ -178,8 +196,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       ),
                                     ),
                                     child: AnimatedContainer(
-                                      duration:
-                                          const Duration(milliseconds: 200),
+                                      duration: const Duration(
+                                        milliseconds: 200,
+                                      ),
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 12,
                                       ),
@@ -207,6 +226,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
 
+                    const SizedBox(height: 16),
+
+                    BlocBuilder<DictionaryCubit, DictionaryState>(
+                      builder: (context, dictionary) {
+                        final level = dictionary is DictionaryLoaded
+                            ? dictionary.cardPlan.level.toUpperCase()
+                            : '…';
+                        return Material(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(24),
+                          clipBehavior: Clip.antiAlias,
+                          child: Column(
+                            children: [
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 8,
+                                ),
+                                title: Text(
+                                  'Новые карточки · $level',
+                                  style: AppTextStyles.daysOneTitle,
+                                ),
+                                subtitle: const Text(
+                                  'Изменить уровень или пройти тест',
+                                  style: AppTextStyles.wordTranslation,
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.primary,
+                                ),
+                                onTap: () => context.push('/placement'),
+                              ),
+                              if (dictionary is DictionaryLoaded) ...[
+                                const Divider(indent: 20, endIndent: 20),
+                                SwitchListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 8,
+                                  ),
+                                  title: const Text(
+                                    'Автопроверка',
+                                    style: AppTextStyles.inputLabel,
+                                  ),
+                                  subtitle: const Text(
+                                    'До двух карточек со знакомыми словами в день сверх лимита.',
+                                    style: AppTextStyles.wordTranslation,
+                                  ),
+                                  activeThumbColor: AppColors.background,
+                                  activeTrackColor: AppColors.secondary,
+                                  value: dictionary.cardPlan.autoChecks,
+                                  onChanged: _changingChecks
+                                      ? null
+                                      : _toggleChecks,
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 16),
 
                     // Уведомления
@@ -243,7 +322,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       notificationsEnabled: enabled,
                                       notificationTime:
                                           _settings.notificationTime ??
-                                              _defaultTime,
+                                          _defaultTime,
                                     ),
                                   );
                                 },
@@ -314,10 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             spacing: 8,
                             runSpacing: 4,
                             children: [
-                              Text(
-                                appName,
-                                style: AppTextStyles.inputLabel,
-                              ),
+                              Text(appName, style: AppTextStyles.inputLabel),
                               Text(
                                 'Версия 1.0.0',
                                 style: AppTextStyles.wordTranslation,

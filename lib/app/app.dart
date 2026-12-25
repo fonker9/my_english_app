@@ -5,6 +5,7 @@ import 'package:my_english_app/app/app_name.dart';
 import 'package:my_english_app/app/router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
+import 'package:my_english_app/data/repositories/settings_repository.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
@@ -29,7 +30,10 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     _authCubit = sl<AuthCubit>()..checkAuth();
-    _router = createAppRouter(_authCubit);
+    _router = createAppRouter(
+      _authCubit,
+      settings: sl.isRegistered<SettingsRepository>() ? sl<SettingsRepository>() : null,
+    );
   }
 
   @override

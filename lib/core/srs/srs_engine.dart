@@ -57,8 +57,8 @@ class SrsEngine {
     final reference = now ?? DateTime.now();
     if (stats.lastStudyDate != null &&
         !isSameDay(stats.lastStudyDate!, reference) &&
-        (stats.todayNewWords != 0 || stats.todayReviews != 0)) {
-      return stats.copyWith(todayNewWords: 0, todayReviews: 0);
+        (stats.todayNewWords != 0 || stats.todayReviews != 0 || stats.todayChecks != 0)) {
+      return stats.copyWith(todayNewWords: 0, todayReviews: 0, todayChecks: 0);
     }
     return stats;
   }

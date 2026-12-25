@@ -34,7 +34,8 @@ class _SwipeScreenState extends State<SwipeScreen> {
   Future<void> _checkHint() async {
     if (!mounted || _checkedHint || _dismissedHint) return;
     final cubit = context.read<SwipeCubit>();
-    if (cubit.state is! SwipeLoaded || ModalRoute.isCurrentOf(context) != true) {
+    if (cubit.state is! SwipeLoaded ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     _checkedHint = true;
@@ -60,10 +61,11 @@ class _SwipeScreenState extends State<SwipeScreen> {
 
   Widget _buildCard(SwipeLoaded state, int index, int percentX) {
     final word = state.words[index];
+    final check = state.checkIds.contains(word.id);
     final color = switch (percentX) {
       > 10 => AppColors.cardSwipeRight,
       < -10 => AppColors.cardSwipeLeft,
-      _ => AppColors.cardDefault,
+      _ => check ? AppColors.familiarCard : AppColors.cardDefault,
     };
 
     return GestureDetector(
@@ -72,7 +74,9 @@ class _SwipeScreenState extends State<SwipeScreen> {
         context.read<SwipeCubit>().toggleCardSide();
       },
       child: StudyWordCard(
-        title: '${word.level.toUpperCase()} Level',
+        title: check
+            ? 'Проверка · ${word.level.toUpperCase()}'
+            : '${word.level.toUpperCase()} Level',
         prompt: state.isFront ? word.en : word.ru,
         transcription: state.isFront ? word.transcription : '',
         color: color,
@@ -183,15 +187,19 @@ class _SwipeScreenState extends State<SwipeScreen> {
             const SizedBox(height: 42),
 
             Text(
-              'Здравствуйте, ${state.nickname}',
+              state.isCheck
+                  ? 'Знаете это слово?'
+                  : 'Здравствуйте, ${state.nickname}',
               textAlign: TextAlign.center,
               style: AppTextStyles.greetingTitle,
             ),
 
             const SizedBox(height: 2),
 
-            const Text(
-              'Готовы изучать новые слова?',
+            Text(
+              state.isCheck
+                  ? 'Не входит в дневной лимит'
+                  : 'Готовы изучать новые слова?',
               textAlign: TextAlign.center,
               style: AppTextStyles.inputLabel,
             ),
@@ -245,7 +253,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'Все доступные слова уже распределены.\n\nПродолжайте изучать слова из раздела "На изучении" или добавьте новые слова в базу.',
+            'Новые карточки закончились.\n\nМожно изменить стартовый уровень в настройках или повторить слова из раздела «На изучении».',
             textAlign: TextAlign.center,
             style: AppTextStyles.emptyLearningMessage,
           ),

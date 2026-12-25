@@ -18,6 +18,7 @@ import 'package:my_english_app/core/srs/study_day.dart';
 import 'package:my_english_app/core/sync/sync_service.dart';
 import 'package:my_english_app/core/utils/levenshtein.dart';
 import 'package:my_english_app/core/utils/russian_plurals.dart';
+import 'package:my_english_app/data/models/card_plan.dart';
 import 'package:my_english_app/data/models/user_settings.dart';
 import 'package:my_english_app/data/models/user_stats.dart';
 import 'package:my_english_app/data/models/word.dart';
@@ -46,6 +47,8 @@ import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
 import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/features/learning/ui/swipe_screen.dart';
 import 'package:my_english_app/features/notifications/notification_service.dart';
+import 'package:my_english_app/features/placement/cubit/placement_cubit.dart';
+import 'package:my_english_app/features/placement/cubit/placement_state.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
 import 'package:my_english_app/features/profile/cubit/study_day_cubit.dart';
@@ -149,6 +152,9 @@ class _FakeProgressRepository implements ProgressRepository {
   Map<int, WordProgress> getLocalProgress(String uid) => Map.of(progressMap);
 
   @override
+  WordProgress? getLocalWordProgress(String uid, int wordId) => progressMap[wordId];
+
+  @override
   UserStats getLocalStats(String uid) => stats;
 
   @override
@@ -178,6 +184,16 @@ class _FakeProgressRepository implements ProgressRepository {
 }
 
 class _FakeSettingsRepository implements SettingsRepository {
+  final plans = <String, CardPlan>{};
+
+  @override
+  CardPlan? cardPlan(String uid) => plans[uid];
+
+  @override
+  Future<void> saveCardPlan(String uid, CardPlan plan) async {
+    plans[uid] = plan;
+  }
+
   final hints = <(String, int)>{};
 
   @override
@@ -383,6 +399,22 @@ void main() {
       }
     });
 
+    test('Выбор уровня и исключения привязаны к аккаунту в Hive', () async {
+      final settings = SettingsRepositoryImpl(HiveSettingsSource());
+      const box = HiveSettingsSource.cardPlansBoxName;
+      await Hive.openBox<Map>(box);
+      expect(settings.cardPlan('first'), isNull);
+      final plan = CardPlan('b2', [11, 42]).withOptions(autoChecks: false);
+      expect(CardPlan.fromMap({'level': 'b1'})?.autoChecks, isTrue);
+      await settings.saveCardPlan('first', plan);
+      await settings.saveCardPlan('second', const CardPlan.beginner());
+      await Hive.box<Map>(box).close();
+      await Hive.openBox<Map>(box);
+      expect(settings.cardPlan('first'), plan);
+      expect(settings.cardPlan('second'), const CardPlan.beginner());
+      expect(settings.cardPlan('third'), isNull);
+    });
+
     test('Подсказка хранится в Hive по аккаунту и дню после перезапуска', () async {
       final settings = SettingsRepositoryImpl(HiveSettingsSource());
       expect(await settings.claimFlipHint('first', 0), isTrue);
@@ -424,6 +456,7 @@ void main() {
         lastStudyDate: now,
         todayNewWords: 4,
         todayReviews: 9,
+        todayChecks: 2,
         totalWordsLearned: 31,
         totalQuizCorrect: 80,
         totalQuizWrong: 7,
@@ -457,6 +490,8 @@ void main() {
 
       expect(reopenedProgressSource.getWordProgress('user_1', 42), originalProgress);
       expect(reopenedProgressSource.getStats('user_1'), originalStats);
+      expect(UserStats.fromFirestore(originalStats.toFirestore()), originalStats);
+      expect(UserStats.fromFirestore({}).todayChecks, 0);
       expect(await reopenedSettingsRepo.loadSettings(), originalSettings);
     });
   });
@@ -1061,6 +1096,7 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(400, 820));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         sl.registerFactory(() => AuthCubit(auth));
+        settings.plans[auth.currentUid!] = const CardPlan.beginner();
         sl.registerSingleton<SettingsRepository>(settings);
         sl.registerFactory(() => StudyDayCubit(progress, auth));
         sl.registerFactory(() => ProfileCubit(progress, auth, settings));
@@ -1489,7 +1525,7 @@ void main() {
       expect(find.text('1'), findsOneWidget);
       expect(find.text('470'), findsOneWidget);
       expect(find.text('word0'), findsOneWidget);
-      final tabs = ['На изучении', 'Изучено', 'Новые'];
+      final tabs = ['На изучении', 'Знаю', 'Новые'];
       final x = tabs
           .map((label) => tester.getCenter(find.text(label)).dx)
           .toList();
@@ -1563,6 +1599,325 @@ void main() {
         expect(find.text('soup'), findsOneWidget);
       },
     );
+  });
+
+  group('Стартовый уровень карточек', () {
+    final words = _FakeWordsRepository(
+      (jsonDecode(File('assets/words.json').readAsStringSync()) as List)
+          .map((raw) => Word.fromJson(raw))
+          .toList(),
+    );
+    late _FakeProgressRepository progress;
+    late _FakeSettingsRepository settings;
+    final auth = _FakeAuthRepository();
+    final uid = auth.currentUid!;
+
+    setUp(() {
+      progress = _FakeProgressRepository();
+      settings = _FakeSettingsRepository(const UserSettings());
+      sl.registerSingleton<SettingsRepository>(settings);
+      sl.registerFactory(() => AuthCubit(auth));
+      sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+      sl.registerFactory(() => DictionaryCubit(words, progress, auth, settings));
+      sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+      sl.registerFactory(
+        () => PlacementCubit(words, settings, progress, auth, Random(5)),
+      );
+    });
+    tearDown(() => sl.reset());
+
+    Future<void> tap(WidgetTester tester, String label) async {
+      final target = find.text(label).last;
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('После регистрации открывается выбор уровня до главной', (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      final session = tester.element(find.text('Я новичок')).read<AuthCubit>();
+      await session.signOut();
+      await tester.pumpAndSettle();
+      await tap(tester, 'Зарегистрируйтесь');
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Алексей');
+      await tester.enterText(fields.at(1), 'alex@example.com');
+      await tester.enterText(fields.at(2), 'test12345');
+      await tap(tester, 'Зарегистрироваться');
+      expect(find.text('С чего начнём?'), findsOneWidget);
+      expect(find.text('Начать обучение'), findsNothing);
+      await tap(tester, 'Я новичок');
+      expect(find.text('Начать обучение'), findsOneWidget);
+      expect(GoRouter.of(tester.element(find.text('Начать обучение'))).canPop(), isFalse);
+    });
+
+    test('Ошибки на пройденной ступени возвращаются в начало очереди', () async {
+      final cubit = sl<PlacementCubit>();
+      addTearDown(cubit.close);
+      await cubit.start();
+      final gap = (cubit.state as PlacementAsking).question.word;
+      cubit.next(unknown: true);
+      for (var i = 0; i < 5; i++) {
+        final question = (cubit.state as PlacementAsking).question;
+        cubit.select(question.answer);
+        cubit.next();
+      }
+      for (var i = 0; i < 4; i++) {
+        cubit.next(unknown: true);
+      }
+      final result = cubit.state as PlacementResult;
+      expect(result.recommended, 'a2');
+      expect(result.skipped, 493);
+      expect(result.gaps, 5);
+      await cubit.save();
+      final swipe = sl<SwipeCubit>();
+      addTearDown(swipe.close);
+      await swipe.loadWords();
+      final loaded = swipe.state as SwipeLoaded;
+      expect(loaded.checkIds, hasLength(2));
+      final deck = loaded.words.where((w) => !loaded.checkIds.contains(w.id)).toList();
+      expect(deck.first, gap);
+      expect(deck.where((w) => w.level == 'a1'), hasLength(1));
+      expect(progress.progressMap, isEmpty);
+      expect(progress.stats, UserStats.empty());
+    });
+
+    test('Две проверки за день, перезапуск, новый тестовый день и возврат', () async {
+      settings.plans[uid] = CardPlan('b1');
+      final simulation = TestDayRepository(progress);
+      final swipe = SwipeCubit(words, simulation, settings, auth);
+      addTearDown(swipe.close);
+      SwipeLoaded loaded() => swipe.state as SwipeLoaded;
+      int nextCheck() {
+        while (!loaded().isCheck) {
+          swipe.notKnowWord();
+        }
+        return loaded().words[loaded().currentIndex].id;
+      }
+
+      await swipe.loadWords();
+      final ids = loaded().checkIds;
+      expect(ids, hasLength(2));
+      final first = nextCheck();
+      final before = progress.stats.todayNewWords;
+      swipe.notKnowWord();
+      expect(progress.stats.todayChecks, 1);
+      expect(progress.stats.todayNewWords, before);
+      expect(progress.progressMap[first]?.status, WordStatus.learning);
+      expect(ProgressRepositoryImpl.isWordDueForReview(progress.progressMap[first]!), isTrue);
+      settings.plans[uid] = settings.plans[uid]!.withOptions(autoChecks: false);
+      await swipe.refreshWords();
+      expect(loaded().checkIds, isEmpty);
+      settings.plans[uid] = settings.plans[uid]!.withOptions(autoChecks: true);
+      await swipe.refreshWords();
+      expect(loaded().checkIds, ids.difference({first}));
+      final second = nextCheck();
+      final beforeSecond = progress.stats.todayNewWords;
+      swipe.knowWord();
+      expect(progress.stats.todayNewWords, beforeSecond);
+      expect(progress.stats.todayChecks, 2);
+      expect(progress.stats.totalWordsLearned, 1);
+      expect(progress.progressMap[second]?.status, WordStatus.mastered);
+      await swipe.refreshWords();
+      expect(loaded().checkIds, isEmpty);
+      while (swipe.state is SwipeLoaded) {
+        swipe.notKnowWord();
+      }
+      expect((swipe.state as SwipeFinished).learnedCount, 5);
+      expect(progress.stats.todayNewWords, 5);
+      final original = progress.stats;
+      simulation.advance(uid);
+      await swipe.refreshWords();
+      expect(loaded().checkIds, hasLength(2));
+      expect(loaded().checkIds.intersection(ids), isEmpty);
+      final simulatedWord = nextCheck();
+      swipe.knowWord();
+      expect(simulation.getLocalStats(uid).todayChecks, 1);
+      simulation.reset();
+      expect(simulation.getLocalStats(uid), original);
+      expect(progress.progressMap[simulatedWord], isNull);
+    });
+
+    test('Смена уровня сохраняет подтверждённые слова и оставляет ошибки в новых', () async {
+      settings.plans[uid] = CardPlan('b1', [3]).withOptions(autoChecks: false);
+      final dictionary = sl<DictionaryCubit>();
+      addTearDown(dictionary.close);
+      await dictionary.loadWords();
+      dictionary.selectLevel('A1');
+      DictionaryLoaded current() => dictionary.state as DictionaryLoaded;
+      expect(current().newWordsFiltered.map((w) => w.id), [3]);
+      expect(current().familiarWordsFiltered, hasLength(493));
+      expect(dictionary.resolveFamiliar(words.words[2], known: true), isFalse);
+      expect(dictionary.resolveFamiliar(words.words[0], known: true), isTrue);
+      expect(dictionary.resolveFamiliar(words.words[0], known: false), isFalse);
+      expect(dictionary.resolveFamiliar(words.words[1], known: false), isTrue);
+      expect(current().knownWordsInSelection, 492);
+      expect(progress.stats.totalWordsLearned, 1);
+      expect(progress.stats.todayChecks, 0);
+      final stats = progress.stats;
+      settings.plans[uid] = const CardPlan.beginner();
+      await dictionary.refreshWords();
+      expect(current().masteredWordsFiltered.single.id, 1);
+      expect(current().learningWordsFiltered.single.id, 2);
+      expect(current().familiarWordsFiltered, isEmpty);
+      expect(current().newWordsFiltered, hasLength(492));
+      expect(progress.stats, stats);
+    });
+
+    testWidgets('В колоде осталось одно проверочное слово', (tester) async {
+      settings.plans[uid] = CardPlan('b1');
+      final limited = _FakeWordsRepository([words.words.first]);
+      final swipe = SwipeCubit(limited, progress, settings, auth);
+      addTearDown(swipe.close);
+      await swipe.loadWords();
+      expect((swipe.state as SwipeLoaded).isCheck, isTrue);
+      await tester.pumpWidget(BlocProvider.value(
+        value: swipe,
+        child: MaterialApp.router(routerConfig: GoRouter(
+          routes: [
+            GoRoute(path: '/', builder: (_, _) => const SwipeScreen()),
+            GoRoute(path: '/learning/result', builder: (_, state) =>
+                SwipeResultScreen(result: state.extra as SwipeFinished)),
+          ],
+        )),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Знаете это слово?'), findsOneWidget);
+      expect(find.text('Проверка · A1'), findsOneWidget);
+      await tester.tap(find.text('Учу'));
+      await tester.pumpAndSettle();
+      expect(find.text('Из них проверочных — 1'), findsOneWidget);
+      expect(progress.stats.todayChecks, 1);
+      expect(progress.stats.todayNewWords, 0);
+      await swipe.refreshWords();
+      expect(swipe.state, isA<SwipeEmpty>());
+    });
+
+    testWidgets('Словарь, профиль и отключение автопроверки', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      settings.plans[uid] = CardPlan('b1');
+      progress.progressMap[1] = const WordProgress(wordId: 1, status: WordStatus.mastered);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      final home = tester.element(find.text('Начать обучение'));
+      final dictionary = home.read<DictionaryCubit>();
+      final swipe = home.read<SwipeCubit>();
+      final router = GoRouter.of(home);
+      router.go('/dictionary');
+      await tester.pumpAndSettle();
+      await tap(tester, 'A1');
+      expect(find.text('494 / 494'), findsOneWidget);
+      expect(find.text('Изучено (1)'), findsOneWidget);
+      expect(find.text('Знакомо по тесту (493)'), findsOneWidget);
+      await tap(tester, 'book');
+      await tap(tester, 'Я знаю это слово');
+      expect(progress.progressMap[2]?.status, WordStatus.mastered);
+      expect((dictionary.state as DictionaryLoaded).masteredWordsFiltered, hasLength(2));
+      await tap(tester, 'cat');
+      await tap(tester, 'Добавить в изучение');
+      expect(progress.progressMap[3]?.status, WordStatus.learning);
+      expect(progress.stats.todayChecks, 0);
+      expect(progress.stats.todayNewWords, 0);
+      final dict = dictionary.state as DictionaryLoaded;
+      expect(dict.dueForReviewCount, 1);
+      expect(dict.vocabulary.mastered, 2);
+      expect(dict.vocabulary.familiar, 1003);
+      expect(dict.countsForTopic('animals').known, dict.countsForTopic('animals').familiar);
+      expect(find.text('493 / 494'), findsOneWidget);
+      router.go('/profile');
+      await tester.pumpAndSettle();
+      expect(find.text('Оценка · 1005 слов'), findsOneWidget);
+      expect(find.text('Знакомо по тесту'), findsOneWidget);
+      await tap(tester, 'Настройки');
+      await tap(tester, 'Автопроверка');
+      expect(settings.cardPlan(uid)?.autoChecks, isFalse);
+      expect((swipe.state as SwipeLoaded).checkIds, isEmpty);
+      await tap(tester, 'Новые карточки · B1');
+      await tap(tester, 'Выбрать уровень');
+      await tap(tester, 'A2');
+      await tap(tester, 'Выбрать A2');
+      expect(settings.cardPlan(uid)?.autoChecks, isFalse);
+      expect((swipe.state as SwipeLoaded).checkIds, isEmpty);
+      expect((dictionary.state as DictionaryLoaded).familiarLabel, 'Знакомо по уровню');
+      expect((dictionary.state as DictionaryLoaded).vocabulary.familiar, 491);
+      expect((dictionary.state as DictionaryLoaded).dueForReviewCount, 1);
+      await tap(tester, 'Автопроверка');
+      expect((swipe.state as SwipeLoaded).checkIds, hasLength(2));
+    });
+
+    testWidgets('Новичок начинает с A1 и не видит выбор повторно', (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text('С чего начнём?'), findsOneWidget);
+      await tap(tester, 'Я новичок');
+      expect(settings.cardPlan(uid), const CardPlan.beginner());
+      expect(find.text('Начать обучение'), findsOneWidget);
+      final home = tester.element(find.text('Начать обучение'));
+      expect((home.read<SwipeCubit>().state as SwipeLoaded).checkIds, isEmpty);
+      GoRouter.of(home).go('/profile');
+      await tester.pumpAndSettle();
+      expect(find.text('Изучено'), findsOneWidget);
+      expect(find.text('Знакомо по уровню'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Начать обучение'), findsOneWidget);
+      expect(find.text('Я новичок'), findsNothing);
+    });
+
+    testWidgets('Рекомендация B1, смена уровня и отмена повторного теста', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 620));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      progress.progressMap[1] = const WordProgress(wordId: 1, status: WordStatus.learning);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tap(tester, 'Пройти тест');
+      final cubit = tester.element(find.text('Дальше')).read<PlacementCubit>();
+      for (var i = 0; i < 8; i++) {
+        final q = (cubit.state as PlacementAsking).question;
+        await tap(tester, q.options[q.answer]);
+        await tap(tester, 'Дальше');
+      }
+      for (var i = 0; i < 4; i++) {
+        await tap(tester, 'Не знаю');
+      }
+      final result = cubit.state as PlacementResult;
+      expect(result.recommended, 'b1');
+      expect(result.skipped, 494 + 512 - 1);
+      expect(settings.cardPlan(uid), isNull);
+      await tap(tester, 'Выбрать B1');
+      expect(settings.cardPlan(uid)?.level, 'b1');
+      final home = tester.element(find.text('Начать обучение'));
+      final swipe = home.read<SwipeCubit>();
+      final dictionary = home.read<DictionaryCubit>();
+      final loaded = swipe.state as SwipeLoaded;
+      expect(loaded.checkIds, hasLength(2));
+      final deck = loaded.words.where((w) => !loaded.checkIds.contains(w.id)).toList();
+      expect(deck.first.level, 'b1');
+      expect(deck.any((w) => w.level.startsWith('a')), isFalse);
+      final dict = dictionary.state as DictionaryLoaded;
+      expect(dict.dueForReviewCount, 1);
+      expect(dict.availableCardCount, deck.length);
+      expect(dict.unseenWordsCount, words.words.length - 1);
+      expect(progress.stats, UserStats.empty());
+      expect(progress.progressMap.length, 1);
+      final router = GoRouter.of(home);
+      router.push('/settings');
+      await tester.pumpAndSettle();
+      await tap(tester, 'Новые карточки · B1');
+      await tap(tester, 'Пройти тест');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(settings.cardPlan(uid)?.level, 'b1');
+      await tap(tester, 'Выбрать уровень');
+      await tap(tester, 'A1');
+      await tap(tester, 'Выбрать A1');
+      expect(find.text('Новые карточки · A1'), findsOneWidget);
+      expect((swipe.state as SwipeLoaded).words.length, words.words.length - 1);
+    });
   });
 
   group('Главная и режимы обучения', () {

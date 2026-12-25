@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_english_app/data/models/word.dart';
+import 'package:my_english_app/data/repositories/settings_repository.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
 import 'package:my_english_app/features/auth/ui/login_screen.dart';
@@ -17,6 +18,7 @@ import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/features/learning/ui/swipe_screen.dart';
 import 'package:my_english_app/features/learning/ui/writing_screen.dart';
 import 'package:my_english_app/features/main_tabs_screen.dart';
+import 'package:my_english_app/features/placement/ui/placement_screen.dart';
 import 'package:my_english_app/features/profile/ui/profile_screen.dart';
 import 'package:my_english_app/features/profile/ui/settings_screen.dart';
 
@@ -38,7 +40,7 @@ class _GoRouterRefreshStream extends ChangeNotifier {
 }
 
 /// Создаёт конфигурацию маршрутов приложения на базе [GoRouter].
-GoRouter createAppRouter(AuthCubit authCubit) {
+GoRouter createAppRouter(AuthCubit authCubit, {SettingsRepository? settings}) {
   return GoRouter(
     initialLocation: '/home',
     // При загрузке и ошибке сохраняем стек форм и результат push.
@@ -48,12 +50,15 @@ GoRouter createAppRouter(AuthCubit authCubit) {
       ),
     ),
     redirect: (context, state) {
-      final isLoggedIn = authCubit.state is AuthSuccess;
+      final auth = authCubit.state;
       final isAuthRoute = state.matchedLocation == '/login' ||
           state.matchedLocation == '/register';
 
-      if (!isLoggedIn && !isAuthRoute) return '/login';
-      if (isLoggedIn && isAuthRoute) return '/home';
+      if (auth is! AuthSuccess) return isAuthRoute ? null : '/login';
+      if (settings != null && settings.cardPlan(auth.uid) == null) {
+        return state.matchedLocation == '/placement' ? null : '/placement';
+      }
+      if (isAuthRoute) return '/home';
       return null;
     },
     routes: [
@@ -65,6 +70,10 @@ GoRouter createAppRouter(AuthCubit authCubit) {
       GoRoute(
         path: '/register',
         builder: (_, _) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/placement',
+        builder: (_, _) => const PlacementScreen(),
       ),
 
       // --- Main (Shell with Bottom Nav) ---
