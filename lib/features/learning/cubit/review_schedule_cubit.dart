@@ -62,7 +62,7 @@ class ReviewScheduleCubit extends Cubit<ReviewSchedule> {
     _timer?.cancel();
     final uid = _auth.currentUid;
     if (uid == null) return;
-    final now = DateTime.now();
+    final now = _progress.studyDay.now();
     final schedule = ReviewSchedule.calculate(
       _words,
       _progress.getLocalProgress(uid),

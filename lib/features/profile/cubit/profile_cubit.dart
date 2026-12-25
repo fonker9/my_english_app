@@ -47,10 +47,14 @@ class ProfileCubit extends Cubit<ProfileState> {
         return;
       }
 
+      final day = _progressRepository.studyDay;
+      bool stale() => isClosed || uid != _authRepository.currentUid ||
+          !identical(day, _progressRepository.studyDay);
       var stats = triggerSync
           ? await _progressRepository.loadStats(uid)
           : _progressRepository.getLocalStats(uid);
-      final now = DateTime.now();
+      if (stale()) return;
+      final now = day.now();
 
       // Сбрасываем дневные счётчики при наступлении нового календарного дня.
       final resetStats = SrsEngine.resetDailyCountersIfNeeded(stats, now);
@@ -67,6 +71,7 @@ class ProfileCubit extends Cubit<ProfileState> {
           ? await _settingsRepository.loadSettings()
           : UserSettings.defaults();
 
+      if (stale()) return;
       final masteredCount = progressMap.values
           .where((item) => item.status == WordStatus.mastered)
           .length;

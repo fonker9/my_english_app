@@ -19,46 +19,40 @@ class WordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currentStatus = status;
+    final (accent, label) = switch (status) {
+      WordStatus.unseen => (AppColors.surface, 'Новое слово'),
+      WordStatus.learning ||
+      WordStatus.review => (AppColors.primary, 'На изучении'),
+      WordStatus.mastered => (AppColors.secondary, 'Изучено'),
+      null => (null, null),
+    };
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(
-          alpha: currentStatus == null ? 0.6 : 0.45,
-        ),
+        color: AppColors.surface.withValues(alpha: status == null ? 0.6 : 0.45),
         borderRadius: BorderRadius.circular(16),
+        border: accent == null
+            ? null
+            : Border(left: BorderSide(color: accent, width: 4)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: currentStatus == null
-                ? Text(word.en, style: AppTextStyles.daysOneTitle)
-                : _dictionaryEntry(),
-          ),
-          if (currentStatus == null) ...[
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                word.ru,
-                textAlign: TextAlign.right,
-                style: AppTextStyles.wordTranslation,
-              ),
-            ),
-          ] else
-            Icon(
-              switch (currentStatus) {
-                WordStatus.unseen => Icons.circle_outlined,
-                WordStatus.learning ||
-                WordStatus.review => Icons.menu_book_rounded,
-                WordStatus.mastered => Icons.check_circle_rounded,
-              },
-              color: currentStatus == WordStatus.mastered
-                  ? AppColors.secondary
-                  : AppColors.primary,
-              size: 22,
-            ),
-        ],
-      ),
+      child: label == null
+          ? Row(
+              children: [
+                Expanded(
+                  child: Text(word.en, style: AppTextStyles.daysOneTitle),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    word.ru,
+                    textAlign: TextAlign.right,
+                    style: AppTextStyles.wordTranslation,
+                  ),
+                ),
+              ],
+            )
+          : Semantics(container: true, label: label, child: _dictionaryEntry()),
     );
   }
 
@@ -67,15 +61,24 @@ class WordCard extends StatelessWidget {
       if (word.transcription.isNotEmpty) word.transcription,
       if (word.partOfSpeech.isNotEmpty) word.partOfSpeech,
     ].join(' · ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // Если перевод не помещается справа, он целиком переходит под слово.
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 4,
       children: [
-        Text(word.en, style: AppTextStyles.daysOneTitle),
-        if (meta.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(meta, style: AppTextStyles.cardMeta),
-        ],
-        const SizedBox(height: 4),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(word.en, style: AppTextStyles.daysOneTitle),
+            if (meta.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(meta, style: AppTextStyles.cardMeta),
+            ],
+          ],
+        ),
         Text(word.ru, style: AppTextStyles.wordTranslation),
       ],
     );

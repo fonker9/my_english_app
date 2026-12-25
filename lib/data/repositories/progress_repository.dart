@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../core/sync/sync_service.dart';
+import '../../core/srs/study_day.dart';
 import '../models/user_stats.dart';
 import '../models/word_progress.dart';
 import '../sources/local/hive_progress_source.dart';
@@ -8,6 +9,9 @@ import '../sources/remote/firestore_progress_source.dart';
 
 /// Репозиторий прогресса обучения и статистики пользователя (Local-first).
 abstract class ProgressRepository {
+  /// Дата и прогресс всегда относятся к одному режиму обучения.
+  StudyDay get studyDay;
+
   /// Поток `uid` пользователей, для которых фоновая синхронизация обновила локальные данные из облака.
   Stream<String> get cloudUpdates;
 
@@ -38,6 +42,9 @@ abstract class ProgressRepository {
 
 /// Local-first реализация [ProgressRepository] поверх Hive и Cloud Firestore.
 class ProgressRepositoryImpl implements ProgressRepository {
+  @override
+  StudyDay get studyDay => const StudyDay();
+
   final HiveProgressSource _localSource;
   final SyncService _syncService;
   final StreamController<String> _cloudUpdatesController =
@@ -101,7 +108,7 @@ class ProgressRepositoryImpl implements ProgressRepository {
 
   @override
   Future<List<int>> getWordsDueForReview(String uid) async {
-    final now = DateTime.now();
+    final now = studyDay.now();
     final allProgress = _localSource.getAllProgress(uid);
 
     return allProgress.values

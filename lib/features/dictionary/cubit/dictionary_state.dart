@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:my_english_app/core/srs/study_day.dart';
 import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
@@ -30,6 +31,7 @@ class DictionaryLoaded extends DictionaryState {
   final String? selectedLevel;
   final String? selectedTopic;
   final String searchQuery;
+  final StudyDay studyDay;
 
   const DictionaryLoaded({
     required this.allWords,
@@ -39,6 +41,7 @@ class DictionaryLoaded extends DictionaryState {
     this.selectedLevel,
     this.selectedTopic,
     this.searchQuery = '',
+    this.studyDay = const StudyDay(),
   });
 
   /// Возвращает текущий статус изучения слова [wordId].
@@ -52,7 +55,7 @@ class DictionaryLoaded extends DictionaryState {
 
   /// Количество слов, готовых к повторению в Квизе и Написании сегодня.
   int get dueForReviewCount {
-    final now = DateTime.now();
+    final now = studyDay.now();
     return allWords.where((word) {
       final progress = progressMap[word.id];
       if (progress == null) return false;
@@ -151,6 +154,7 @@ class DictionaryLoaded extends DictionaryState {
     Object? selectedLevel = _unset,
     Object? selectedTopic = _unset,
     String? searchQuery,
+    StudyDay? studyDay,
   }) {
     return DictionaryLoaded(
       allWords: allWords ?? this.allWords,
@@ -164,6 +168,7 @@ class DictionaryLoaded extends DictionaryState {
           ? this.selectedTopic
           : selectedTopic as String?,
       searchQuery: searchQuery ?? this.searchQuery,
+      studyDay: studyDay ?? this.studyDay,
     );
   }
 
@@ -176,6 +181,7 @@ class DictionaryLoaded extends DictionaryState {
         selectedLevel,
         selectedTopic,
         searchQuery,
+        studyDay,
       ];
 }
 

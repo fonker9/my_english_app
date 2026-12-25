@@ -9,6 +9,8 @@ import 'package:my_english_app/features/auth/cubit/auth_state.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
+import 'package:my_english_app/features/profile/cubit/study_day_cubit.dart';
+import 'package:my_english_app/features/profile/ui/test_day_widgets.dart';
 
 /// Корневой виджет приложения с конфигурацией [GoRouter] и [MultiBlocProvider].
 class MyApp extends StatefulWidget {
@@ -38,9 +40,12 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    final hasTestDays = sl.isRegistered<StudyDayCubit>();
     return MultiBlocProvider(
       providers: [
         BlocProvider<AuthCubit>.value(value: _authCubit),
+        if (hasTestDays)
+          BlocProvider<StudyDayCubit>(create: (_) => sl<StudyDayCubit>()),
         BlocProvider<SwipeCubit>(
           create: (_) {
             final cubit = sl<SwipeCubit>();
@@ -77,6 +82,7 @@ class _MyAppState extends State<MyApp> {
           return previous is AuthSuccess;
         },
         listener: (context, state) {
+          if (hasTestDays) context.read<StudyDayCubit>().reset();
           if (state is AuthSuccess) {
             context.read<SwipeCubit>().loadWords();
             context.read<DictionaryCubit>().loadWords();
@@ -98,6 +104,9 @@ class _MyAppState extends State<MyApp> {
             ),
           ),
           routerConfig: _router,
+          builder: hasTestDays
+              ? (_, child) => TestDayBanner(child: child!)
+              : null,
         ),
       ),
     );

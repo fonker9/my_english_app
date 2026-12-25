@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:my_english_app/core/srs/srs_engine.dart';
+import 'package:my_english_app/core/srs/study_day.dart';
 import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
@@ -10,6 +11,7 @@ class ReviewSession {
   ReviewSession(this._repository);
 
   final ProgressRepository _repository;
+  late StudyDay _day;
   Map<int, WordProgress> _progress = {};
   bool _practice = false;
 
@@ -21,12 +23,14 @@ class ReviewSession {
     List<Word>? mistakes,
   }) async {
     // У тренировки ошибок своя очередь. Даже дневные счётчики не сбрасываем.
+    _day = _repository.studyDay;
     _practice = mistakes != null;
     if (mistakes != null) return List.of(mistakes)..shuffle(random);
 
     _progress = Map.of(await _repository.loadAllProgress(uid));
     final stats = await _repository.loadStats(uid);
-    final now = DateTime.now();
+    if (!identical(_day, _repository.studyDay)) return [];
+    final now = _day.now();
     final reset = SrsEngine.resetDailyCountersIfNeeded(stats, now);
     if (reset != stats) await _repository.updateStats(uid, reset);
 
@@ -39,12 +43,14 @@ class ReviewSession {
   }
 
   void recordAnswer(String uid, Word word, bool isCorrect) {
-    if (_practice) return;
+    if (_practice || !identical(_day, _repository.studyDay)) return;
 
+    final now = _day.now();
     final current = _progress[word.id]!;
     final updated = SrsEngine.processAnswer(
       current: current,
       isCorrect: isCorrect,
+      reviewedAt: now,
     );
     _progress[word.id] = updated;
     unawaited(_repository.updateWordProgress(uid, updated));
@@ -52,7 +58,6 @@ class ReviewSession {
     final becameMastered =
         current.status != WordStatus.mastered &&
         updated.status == WordStatus.mastered;
-    final now = DateTime.now();
     final stats = SrsEngine.resetDailyCountersIfNeeded(
       _repository.getLocalStats(uid),
       now,

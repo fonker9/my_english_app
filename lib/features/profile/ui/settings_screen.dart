@@ -9,6 +9,8 @@ import 'package:my_english_app/data/repositories/settings_repository.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/notifications/notification_service.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
+import 'package:my_english_app/features/profile/cubit/study_day_cubit.dart';
+import 'package:my_english_app/features/profile/ui/test_day_widgets.dart';
 
 /// Экран настроек цели на день, уведомлений и информации о приложении.
 class SettingsScreen extends StatefulWidget {
@@ -252,6 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             borderRadius: BorderRadius.circular(14),
                             onTap: _pickNotificationTime,
                             child: Container(
+                              width: double.infinity,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
                                 vertical: 14,
@@ -260,9 +263,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 color: AppColors.background,
                                 borderRadius: BorderRadius.circular(14),
                               ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 4,
                                 children: [
                                   const Text(
                                     'Время уведомления',
@@ -282,6 +287,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                     const SizedBox(height: 16),
 
+                    if (sl.isRegistered<StudyDayCubit>()) ...[
+                      const TestDayCard(),
+                      const SizedBox(height: 16),
+                    ],
+
                     // О приложении
                     Container(
                       padding: const EdgeInsets.all(20),
@@ -290,15 +300,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         borderRadius: BorderRadius.circular(24),
                       ),
                       child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
                             'О приложении',
                             style: AppTextStyles.sectionTitle,
                           ),
                           SizedBox(height: 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               Text(
                                 'My English App',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
@@ -66,19 +67,32 @@ void main() {
   });
 
   testWidgets(
-    'В словаре есть статус и транскрипция, в результатах только пара слов',
+    'Статус в словаре передаётся полосой и озвучивается без значка кнопки',
     (tester) async {
-      for (final (status, icon) in [
-        (WordStatus.unseen, Icons.circle_outlined),
-        (WordStatus.learning, Icons.menu_book_rounded),
-        (WordStatus.review, Icons.menu_book_rounded),
-        (WordStatus.mastered, Icons.check_circle_rounded),
+      for (final (status, color, label) in [
+        (WordStatus.unseen, AppColors.surface, 'Новое слово'),
+        (WordStatus.learning, AppColors.primary, 'На изучении'),
+        (WordStatus.review, AppColors.primary, 'На изучении'),
+        (WordStatus.mastered, AppColors.secondary, 'Изучено'),
       ]) {
         await tester.pumpWidget(
           screen(WordCard.dictionary(word: word, status: status)),
         );
         expect(find.text('/bʊk/ · noun'), findsOneWidget);
-        expect(find.byIcon(icon), findsOneWidget);
+        expect(find.byType(Icon), findsNothing);
+        expect(find.bySemanticsLabel(RegExp(label)), findsOneWidget);
+        final card = tester.widget<Container>(
+          find.descendant(
+            of: find.byType(WordCard),
+            matching: find.byType(Container),
+          ),
+        );
+        final decoration = card.decoration! as BoxDecoration;
+        expect((decoration.border! as Border).left.color, color);
+        expect(
+          tester.getTopLeft(find.text(word.ru)).dx,
+          greaterThan(tester.getTopRight(find.text(word.en)).dx),
+        );
       }
       await tester.pumpWidget(screen(const WordCard.result(word: word)));
       expect(find.text(word.en), findsOneWidget);
@@ -87,4 +101,28 @@ void main() {
       expect(find.textContaining(word.transcription), findsNothing);
     },
   );
+
+  testWidgets('На узкой карточке длинный перевод переносится под слово', (
+    tester,
+  ) async {
+    const longWord = Word(
+      id: 2,
+      en: 'appointment',
+      ru: 'договорённость о встрече',
+      level: 'b1',
+    );
+    await tester.pumpWidget(
+      screen(
+        const SizedBox(
+          width: 240,
+          child: WordCard.dictionary(word: longWord, status: WordStatus.unseen),
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text(longWord.ru)).dy,
+      greaterThan(tester.getBottomLeft(find.text(longWord.en)).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

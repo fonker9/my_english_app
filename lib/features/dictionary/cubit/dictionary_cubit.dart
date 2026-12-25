@@ -48,12 +48,18 @@ class DictionaryCubit extends Cubit<DictionaryState> {
         return;
       }
 
+      final day = _progressRepository.studyDay;
       final words = await _wordsRepository.getAllWords();
       final topics = _wordsRepository.getAvailableTopics();
       final progressMap = await _progressRepository.loadAllProgress(uid);
+      if (isClosed || uid != _authRepository.currentUid ||
+          !identical(day, _progressRepository.studyDay)) {
+        return;
+      }
 
       emit(
         DictionaryLoaded(
+          studyDay: day,
           allWords: words,
           progressMap: progressMap,
           availableTopics: topics,
@@ -78,8 +84,13 @@ class DictionaryCubit extends Cubit<DictionaryState> {
       final uid = _authRepository.currentUid;
       if (uid == null) return;
 
+      final day = _progressRepository.studyDay;
       final progressMap = await _progressRepository.loadAllProgress(uid);
-      emit(currentState.copyWith(progressMap: progressMap));
+      if (isClosed || uid != _authRepository.currentUid ||
+          !identical(day, _progressRepository.studyDay)) {
+        return;
+      }
+      emit(currentState.copyWith(progressMap: progressMap, studyDay: day));
     } catch (e) {
       emit(DictionaryError('Ошибка обновления словаря: $e'));
     }

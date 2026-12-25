@@ -14,6 +14,7 @@ import 'package:my_english_app/app/app.dart';
 import 'package:my_english_app/app/splash_screen.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/core/srs/srs_engine.dart';
+import 'package:my_english_app/core/srs/study_day.dart';
 import 'package:my_english_app/core/sync/sync_service.dart';
 import 'package:my_english_app/core/utils/levenshtein.dart';
 import 'package:my_english_app/core/utils/russian_plurals.dart';
@@ -24,6 +25,7 @@ import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/auth_repository.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
 import 'package:my_english_app/data/repositories/settings_repository.dart';
+import 'package:my_english_app/data/repositories/test_day_repository.dart';
 import 'package:my_english_app/data/repositories/words_repository.dart';
 import 'package:my_english_app/data/sources/asset/asset_words_source.dart';
 import 'package:my_english_app/data/sources/local/hive_progress_source.dart';
@@ -46,6 +48,7 @@ import 'package:my_english_app/features/learning/ui/swipe_screen.dart';
 import 'package:my_english_app/features/notifications/notification_service.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
+import 'package:my_english_app/features/profile/cubit/study_day_cubit.dart';
 import 'package:my_english_app/shared/widgets/word_card.dart';
 
 class _TestAssetBundle extends CachingAssetBundle {
@@ -116,6 +119,9 @@ class _FakeWordsRepository implements WordsRepository {
 }
 
 class _FakeProgressRepository implements ProgressRepository {
+  @override
+  StudyDay get studyDay => const StudyDay();
+
   final Map<int, WordProgress> progressMap;
   UserStats stats;
   final StreamController<String> _cloudUpdatesController =
@@ -882,6 +888,205 @@ void main() {
       );
       expect(tomorrow, DateTime(2026, 11, 18, 19, 0));
     });
+  });
+
+  group('Тестовый день', () {
+    const uid = 'user_1';
+    final auth = _FakeAuthRepository(currentUid: uid);
+    final settings = _FakeSettingsRepository(
+      const UserSettings(dailyNewWordsGoal: 5),
+    );
+    final words = _FakeWordsRepository(const [
+      Word(id: 1, en: 'apple', ru: 'яблоко', level: 'a1'),
+      Word(id: 2, en: 'book', ru: 'книга', level: 'a1'),
+      Word(id: 3, en: 'snow', ru: 'снег', level: 'a1'),
+      Word(id: 4, en: 'home', ru: 'дом', level: 'a1'),
+    ]);
+    late _FakeProgressRepository real;
+    late TestDayRepository progress;
+
+    setUp(() {
+      final now = DateTime.now();
+      real = _FakeProgressRepository(
+        stats: UserStats(
+          lastStudyDate: now,
+          todayNewWords: 5,
+          todayReviews: 3,
+          currentStreak: 4,
+          longestStreak: 4,
+        ),
+        progressMap: {
+          1: WordProgress(
+            wordId: 1,
+            status: WordStatus.review,
+            totalCorrect: 1,
+            nextReview: const StudyDay(1).shift(now),
+          ),
+        },
+      );
+      progress = TestDayRepository(real);
+    });
+
+    test('Переключение сохраняет время при смене месяца и года', () {
+      expect(
+        const StudyDay(1).shift(DateTime(2026, 12, 31, 15, 42)),
+        DateTime(2027, 1, 1, 15, 42),
+      );
+      expect(
+        const StudyDay(2).shift(DateTime(2028, 2, 28)),
+        DateTime(2028, 3, 1),
+      );
+    });
+
+    test('Свайпы, квиз, написание и серия работают только на копии', () async {
+      final before = Map.of(real.progressMap);
+      final stats = real.stats;
+      final swipe = SwipeCubit(words, progress, settings, auth);
+      final quiz = QuizCubit(words, progress, auth);
+      final writing = WritingCubit(words, progress, auth);
+      addTearDown(swipe.close);
+      addTearDown(quiz.close);
+      addTearDown(writing.close);
+
+      progress.advance(uid);
+      expect(progress.getLocalStats(uid).todayReviews, 0);
+      expect(progress.getLocalStats(uid).currentStreak, 4);
+      expect(await progress.getWordsDueForReview(uid), [1]);
+      await quiz.startQuiz();
+      final question = (quiz.state as QuizLoaded).currentQuestion;
+      quiz.selectAnswer((question.correctIndex + 1) % 4);
+      expect(await progress.getWordsDueForReview(uid), isEmpty);
+      expect(progress.getLocalStats(uid).currentStreak, 5);
+      final reviewed = progress.getLocalProgress(uid)[1]!;
+      expect(
+        SrsEngine.isSameDay(reviewed.lastReviewed!, progress.studyDay.now()),
+        isTrue,
+      );
+      expect(
+        reviewed.nextReview,
+        reviewed.lastReviewed!.add(const Duration(days: 1)),
+      );
+
+      progress.advance(uid);
+      await writing.startSession();
+      expect((writing.state as WritingLoaded).currentWord.id, 1);
+      writing.checkAnswer('apple');
+      await swipe.loadWords();
+      swipe.notKnowWord();
+      final copy = progress.getLocalStats(uid);
+      expect(copy.currentStreak, 6);
+      expect(copy.todayReviews, 1);
+      expect(copy.todayNewWords, 1);
+      expect(
+        progress.getLocalProgress(uid)[2]!.firstSeen!.day,
+        progress.studyDay.now().day,
+      );
+      expect(
+        progress.getLocalProgress(uid)[1]!.nextReview,
+        progress
+            .getLocalProgress(uid)[1]!
+            .lastReviewed!
+            .add(const Duration(days: 2)),
+      );
+      expect(() => progress.getLocalProgress('other'), throwsStateError);
+      progress.advance(uid);
+      progress.advance(uid);
+      await swipe.loadWords();
+      swipe.knowWord();
+      expect(progress.getLocalStats(uid).currentStreak, 1);
+      expect(real.loadAllCalls, 0);
+      expect(real.stats, stats);
+      expect(real.progressMap, before);
+      progress.reset();
+      expect(progress.getLocalStats(uid), stats);
+      expect(progress.getLocalProgress(uid), before);
+      await progress.updateStats(uid, stats.copyWith(todayReviews: 4));
+      expect(real.stats.todayReviews, 4);
+    });
+
+    test(
+      'Копия изолирована от облака, сброс показывает актуальные данные',
+      () async {
+        final events = <String>[];
+        final subscription = progress.cloudUpdates.listen(events.add);
+        addTearDown(subscription.cancel);
+        progress.advance(uid);
+        final schedule = ReviewScheduleCubit(words, progress, auth);
+        addTearDown(schedule.close);
+        expect(schedule.state.remaining, 1);
+        real.progressMap.clear();
+        real.emitCloudUpdate(uid);
+        await Future<void>.delayed(Duration.zero);
+        expect(events, isEmpty);
+        expect(progress.getLocalProgress(uid).keys, [1]);
+        progress.reset();
+        real.emitCloudUpdate(uid);
+        await Future<void>.delayed(Duration.zero);
+        expect(events, [uid]);
+        expect(schedule.state.remaining, 0);
+        expect(progress.getLocalProgress(uid), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'Настройки обновляют лимит и повторения, сброс и выход возвращают сегодня',
+      (tester) async {
+        addTearDown(() => sl.reset());
+        await tester.binding.setSurfaceSize(const Size(400, 820));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        sl.registerFactory(() => AuthCubit(auth));
+        sl.registerSingleton<SettingsRepository>(settings);
+        sl.registerFactory(() => StudyDayCubit(progress, auth));
+        sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+        sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+        sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+        await tester.pumpWidget(const MyApp());
+        await tester.pumpAndSettle();
+        final home = tester.element(find.text('Начать обучение'));
+        final dictionary = home.read<DictionaryCubit>();
+        final swipe = home.read<SwipeCubit>();
+        final router = GoRouter.of(home);
+        router.go('/profile');
+        await tester.pumpAndSettle();
+        Future<void> tap(String label) async {
+          final target = find.text(label).last;
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tap('Настройки');
+        await tap('Следующий день');
+        expect(find.textContaining('(+1 день)'), findsOneWidget);
+        expect((dictionary.state as DictionaryLoaded).dueForReviewCount, 1);
+        expect((swipe.state as SwipeLoaded).learnedCount, 0);
+        expect(find.textContaining('К повторению: 1'), findsOneWidget);
+        await tap('На главную');
+        expect(find.text('Начать обучение'), findsOneWidget);
+        expect(find.textContaining('(+1 день)'), findsOneWidget);
+        router.go('/profile');
+        await tester.pumpAndSettle();
+        await tap('Настройки');
+        swipe.notKnowWord();
+        await tap('Следующий день');
+        expect(find.textContaining('(+2 дня)'), findsOneWidget);
+        expect((dictionary.state as DictionaryLoaded).dueForReviewCount, 2);
+        await tap('Вернуть реальную дату');
+        expect(find.textContaining('Тест •'), findsNothing);
+        expect((dictionary.state as DictionaryLoaded).dueForReviewCount, 0);
+        expect(swipe.state, isA<SwipeFinished>());
+        expect(real.stats.todayNewWords, 5);
+        expect(real.progressMap.keys, [1]);
+        await tap('Следующий день');
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.textContaining('(+1 день)'), findsOneWidget);
+        await tap('Выйти');
+        expect(progress.studyDay.isTesting, isFalse);
+        expect(find.textContaining('Тест •'), findsNothing);
+      },
+    );
   });
 
   group('Итоги повторения', () {

@@ -20,8 +20,9 @@ class SrsEngine {
   static WordProgress processAnswer({
     required WordProgress current,
     required bool isCorrect,
+    DateTime? reviewedAt,
   }) {
-    final now = DateTime.now();
+    final now = reviewedAt ?? DateTime.now();
 
     if (isCorrect) {
       final newConsecutive = current.consecutiveCorrect + 1;
@@ -92,8 +93,6 @@ class SrsEngine {
   }
 
   static bool _isYesterday(DateTime date, DateTime now) {
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(date.year, date.month, date.day);
-    return today.difference(target).inDays == 1;
+    return isSameDay(date, DateTime(now.year, now.month, now.day - 1));
   }
 }

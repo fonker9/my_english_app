@@ -60,8 +60,12 @@ class SwipeCubit extends Cubit<SwipeState> {
         return;
       }
 
+      final day = _progressRepository.studyDay;
+      bool stale() => isClosed || uid != _authRepository.currentUid ||
+          !identical(day, _progressRepository.studyDay);
       final allWords = await _wordsRepository.getAllWords();
-      _progressMap = Map<int, WordProgress>.from(
+      if (stale()) return;
+      final progress = Map<int, WordProgress>.from(
         triggerSync
             ? await _progressRepository.loadAllProgress(uid)
             : _progressRepository.getLocalProgress(uid),
@@ -71,7 +75,8 @@ class SwipeCubit extends Cubit<SwipeState> {
           : _progressRepository.getLocalStats(uid);
 
       // Сбрасываем дневные счётчики, если последнее занятие было в другой день.
-      final now = DateTime.now();
+      if (stale()) return;
+      final now = day.now();
       final resetStats = SrsEngine.resetDailyCountersIfNeeded(stats, now);
       if (resetStats != stats) {
         stats = resetStats;
@@ -79,6 +84,8 @@ class SwipeCubit extends Cubit<SwipeState> {
       }
 
       final settings = await _settingsRepository.loadSettings();
+      if (stale()) return;
+      _progressMap = progress;
       final dailyGoal = settings.dailyNewWordsGoal;
 
       if (stats.todayNewWords >= dailyGoal) {
@@ -129,7 +136,7 @@ class SwipeCubit extends Cubit<SwipeState> {
     if (uid == null) return;
 
     final currentWord = currentState.words[currentState.currentIndex];
-    final now = DateTime.now();
+    final now = _progressRepository.studyDay.now();
     final existing = _progressMap[currentWord.id];
 
     final updatedProgress = (existing ??
@@ -189,7 +196,7 @@ class SwipeCubit extends Cubit<SwipeState> {
     if (uid == null) return;
 
     final currentWord = currentState.words[currentState.currentIndex];
-    final now = DateTime.now();
+    final now = _progressRepository.studyDay.now();
     final existing = _progressMap[currentWord.id];
 
     final updatedProgress = (existing ??
