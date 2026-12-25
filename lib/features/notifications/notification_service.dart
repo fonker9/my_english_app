@@ -14,6 +14,10 @@ class NotificationService {
   static const String channelDescription =
       'Напоминания о ежедневном изучении и повторении английских слов';
 
+  static const _initializationSettings = InitializationSettings(
+    android: AndroidInitializationSettings('ic_launcher_monochrome'),
+  );
+
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
   bool _tzInitialized = false;
@@ -45,10 +49,7 @@ class NotificationService {
     try {
       _ensureTimezoneConfigured();
 
-      const initializationSettings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      );
-      await _plugin.initialize(settings: initializationSettings);
+      await _plugin.initialize(settings: _initializationSettings);
       _initialized = true;
 
       if (sl.isRegistered<SettingsRepository>()) {
@@ -82,10 +83,7 @@ class NotificationService {
     try {
       _ensureTimezoneConfigured();
       if (!_initialized) {
-        const initializationSettings = InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        );
-        await _plugin.initialize(settings: initializationSettings);
+        await _plugin.initialize(settings: _initializationSettings);
         _initialized = true;
       }
 
