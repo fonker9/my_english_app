@@ -1,9 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
+import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
+import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
+import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
 import 'package:my_english_app/shared/widgets/progress_bar.dart';
+
+/// Возврат с итогов занятия с обновлением прогресса на главном экране.
+class SessionHomeButton extends StatelessWidget {
+  const SessionHomeButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return AppButton(
+      label: 'На главную',
+      radius: 14,
+      onPressed: () {
+        context.read<ProfileCubit>().loadProfile();
+        context.read<DictionaryCubit>().refreshWords();
+        context.read<SwipeCubit>().refreshWords();
+        context.go('/home');
+      },
+    );
+  }
+}
 
 /// Номер текущего задания и прогресс в квизе и режиме написания.
 class SessionHeader extends StatelessWidget {

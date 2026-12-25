@@ -6,7 +6,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_state.dart';
-import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
+import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
 import 'package:my_english_app/shared/widgets/word_card.dart';
 
@@ -72,6 +72,22 @@ class _SwipeScreenState extends State<SwipeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return BlocConsumer<SwipeCubit, SwipeState>(
+      // При последнем свайпе передаём снимок занятия до обновления кубита.
+      listenWhen: (_, state) => state is SwipeFinished && state.hasSession,
+      listener: (context, state) {
+        context.pushReplacement('/learning/result', extra: state);
+      },
+      buildWhen: (_, state) => state is! SwipeFinished || !state.hasSession,
+      builder: (context, state) {
+        // Повторный вход после выполнения цели, без нового занятия.
+        if (state is SwipeFinished) return SwipeResultScreen(result: state);
+        return _buildScreen(context, state);
+      },
+    );
+  }
+
+  Widget _buildScreen(BuildContext context, SwipeState state) {
     final canPop = context.canPop();
 
     return Scaffold(
@@ -96,162 +112,107 @@ class _SwipeScreenState extends State<SwipeScreen> {
                   ],
                 ),
               ),
-            Expanded(
-              child: BlocConsumer<SwipeCubit, SwipeState>(
-                listenWhen: (previous, current) =>
-                    previous is SwipeLoaded && current is SwipeFinished,
-                listener: (context, state) {
-                  if (state is SwipeFinished) {
-                    context.pushReplacement(
-                      '/learning/result',
-                      extra: SessionResult(
-                        correctCount:
-                            state.sessionKnowCount + state.sessionLearnCount,
-                        wrongCount: 0,
-                        wrongWords: const [],
-                        retryRoute: '/learning/swipe',
-                      ),
-                    );
-                  }
-                },
-                builder: (context, state) {
-                  if (state is SwipeLoading) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColors.primary,
-                        ),
-                      ),
-                    );
-                  }
-
-                  if (state is SwipeError) {
-                    return Center(
-                      child: Text(
-                        state.message,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.statusMessage,
-                      ),
-                    );
-                  }
-
-                  if (state is SwipeLoaded) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20.0,
-                        vertical: 12.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 42),
-
-                          Text(
-                            'Здравствуйте, ${state.nickname}',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.greetingTitle,
-                          ),
-
-                          const SizedBox(height: 2),
-
-                          const Text(
-                            'Готовы изучать новые слова?',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.inputLabel,
-                          ),
-
-                          const SizedBox(height: 8),
-
-                          Text(
-                            'Новых сегодня: ${state.learnedCount} из ${state.dailyGoal}',
-                            style: AppTextStyles.dailyCounter,
-                          ),
-
-                          Expanded(
-                            child: CardSwiper(
-                              key: ValueKey(
-                                state.words.map((w) => w.id).join(','),
-                              ),
-                              controller: _swiperController,
-                              cardsCount: state.words.length,
-                              initialIndex: state.currentIndex,
-                              numberOfCardsDisplayed: state.words.length < 2
-                                  ? 1
-                                  : 2,
-                              isLoop: false,
-                              allowedSwipeDirection:
-                                  const AllowedSwipeDirection.only(
-                                    left: true,
-                                    right: true,
-                                  ),
-                              maxAngle: 30,
-                              threshold: 30,
-                              duration: const Duration(milliseconds: 400),
-                              onSwipe:
-                                  (previousIndex, currentIndex, direction) {
-                                    if (direction == CardSwiperDirection.left) {
-                                      context.read<SwipeCubit>().knowWord();
-                                    } else if (direction ==
-                                        CardSwiperDirection.right) {
-                                      context.read<SwipeCubit>().notKnowWord();
-                                    }
-                                    return true;
-                                  },
-                              onUndo:
-                                  (previousIndex, currentIndex, direction) =>
-                                      true,
-                              cardBuilder: (_, index, percentX, _) =>
-                                  _buildCard(state, index, percentX),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  if (state is SwipeFinished) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text(
-                              'Ура! План на сегодня выполнен!',
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.finishedMessage,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Новых сегодня: ${state.learnedCount} из ${state.dailyGoal}',
-                              style: AppTextStyles.dailyCounter,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  if (state is SwipeEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Все доступные слова уже распределены.\n\nПродолжайте изучать слова из раздела "На изучении" или добавьте новые слова в базу.',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.emptyLearningMessage,
-                        ),
-                      ),
-                    );
-                  }
-
-                  return const SizedBox.shrink();
-                },
-              ),
-            ),
+            Expanded(child: _buildContent(context, state)),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildContent(BuildContext context, SwipeState state) {
+    if (state is SwipeLoading) {
+      return const Center(
+        child: CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+        ),
+      );
+    }
+
+    if (state is SwipeError) {
+      return Center(
+        child: Text(
+          state.message,
+          textAlign: TextAlign.center,
+          style: AppTextStyles.statusMessage,
+        ),
+      );
+    }
+
+    if (state is SwipeLoaded) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const SizedBox(height: 42),
+
+            Text(
+              'Здравствуйте, ${state.nickname}',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.greetingTitle,
+            ),
+
+            const SizedBox(height: 2),
+
+            const Text(
+              'Готовы изучать новые слова?',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.inputLabel,
+            ),
+
+            const SizedBox(height: 8),
+
+            Text(
+              'Новых сегодня: ${state.learnedCount} из ${state.dailyGoal}',
+              style: AppTextStyles.dailyCounter,
+            ),
+
+            Expanded(
+              child: CardSwiper(
+                key: ValueKey(state.words.map((w) => w.id).join(',')),
+                controller: _swiperController,
+                cardsCount: state.words.length,
+                initialIndex: state.currentIndex,
+                numberOfCardsDisplayed: state.words.length < 2 ? 1 : 2,
+                isLoop: false,
+                allowedSwipeDirection: const AllowedSwipeDirection.only(
+                  left: true,
+                  right: true,
+                ),
+                maxAngle: 30,
+                threshold: 30,
+                duration: const Duration(milliseconds: 400),
+                onSwipe: (previousIndex, currentIndex, direction) {
+                  if (direction == CardSwiperDirection.left) {
+                    context.read<SwipeCubit>().knowWord();
+                  } else if (direction == CardSwiperDirection.right) {
+                    context.read<SwipeCubit>().notKnowWord();
+                  }
+                  return true;
+                },
+                onUndo: (previousIndex, currentIndex, direction) => true,
+                cardBuilder: (_, index, percentX, _) =>
+                    _buildCard(state, index, percentX),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (state is SwipeEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Все доступные слова уже распределены.\n\nПродолжайте изучать слова из раздела "На изучении" или добавьте новые слова в базу.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.emptyLearningMessage,
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 }

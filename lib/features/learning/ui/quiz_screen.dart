@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
+import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_state.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
@@ -13,19 +14,23 @@ import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран квиза (4 варианта ответа, смешанное направление en ↔ ru).
 class QuizScreen extends StatelessWidget {
-  const QuizScreen({super.key});
+  const QuizScreen({super.key, this.mistakes});
+
+  final List<Word>? mistakes;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<QuizCubit>(
-      create: (_) => sl<QuizCubit>()..startQuiz(),
-      child: const _QuizView(),
+      create: (_) => sl<QuizCubit>()..startQuiz(mistakes: mistakes),
+      child: _QuizView(isPractice: mistakes != null),
     );
   }
 }
 
 class _QuizView extends StatefulWidget {
-  const _QuizView();
+  const _QuizView({required this.isPractice});
+
+  final bool isPractice;
 
   @override
   State<_QuizView> createState() => _QuizViewState();
@@ -67,6 +72,7 @@ class _QuizViewState extends State<_QuizView> {
                   wrongCount: state.wrongCount,
                   wrongWords: state.wrongWords,
                   retryRoute: '/learning/quiz',
+                  isPractice: widget.isPractice,
                 ),
               );
             }
@@ -105,7 +111,7 @@ class _QuizViewState extends State<_QuizView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SessionHeader(
-                      label: 'Вопрос',
+                      label: widget.isPractice ? 'Повтор ошибок' : 'Вопрос',
                       current: state.currentIndex + 1,
                       total: state.questions.length,
                     ),

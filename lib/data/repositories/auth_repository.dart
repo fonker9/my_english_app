@@ -1,4 +1,17 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import '../sources/remote/firebase_auth_source.dart';
+
+/// Причины отказа, которые может обработать интерфейс авторизации.
+enum AuthIssue implements Exception {
+  emailInUse,
+  invalidEmail,
+  invalidCredentials,
+  weakPassword,
+  userDisabled,
+  tooManyRequests,
+  network,
+  unknown,
+}
 
 /// Репозиторий аутентификации пользователя.
 abstract class AuthRepository {
@@ -30,14 +43,33 @@ class AuthRepositoryImpl implements AuthRepository {
 
   AuthRepositoryImpl(this._authSource);
 
+  Future<String> _authenticate(Future<String> Function() request) async {
+    try {
+      return await request();
+    } on FirebaseAuthException catch (error) {
+      throw switch (error.code) {
+        'email-already-in-use' => AuthIssue.emailInUse,
+        'invalid-email' => AuthIssue.invalidEmail,
+        'invalid-credential' ||
+        'wrong-password' ||
+        'user-not-found' => AuthIssue.invalidCredentials,
+        'weak-password' => AuthIssue.weakPassword,
+        'user-disabled' => AuthIssue.userDisabled,
+        'too-many-requests' => AuthIssue.tooManyRequests,
+        'network-request-failed' => AuthIssue.network,
+        _ => AuthIssue.unknown,
+      };
+    }
+  }
+
   @override
   Future<String> signIn(String email, String password) {
-    return _authSource.signIn(email, password);
+    return _authenticate(() => _authSource.signIn(email, password));
   }
 
   @override
   Future<String> signUp(String email, String password, String nickname) {
-    return _authSource.signUp(email, password, nickname);
+    return _authenticate(() => _authSource.signUp(email, password, nickname));
   }
 
   @override

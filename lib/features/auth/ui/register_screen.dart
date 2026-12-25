@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
+import 'package:my_english_app/data/repositories/auth_repository.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
@@ -22,6 +23,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _nicknameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _emailFocus = FocusNode();
 
   // Освобождаем память при закрытии экрана
   @override
@@ -29,7 +31,69 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _nicknameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _emailFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _onAuthState(BuildContext context, AuthState state) async {
+    if (state is! AuthFailure || ModalRoute.isCurrentOf(context) != true) return;
+    final email = state.registrationEmail;
+    if (email == null || email != _emailController.text.trim()) return;
+
+    final messenger = ScaffoldMessenger.of(context)..removeCurrentSnackBar();
+    if (state.issue != AuthIssue.emailInUse) {
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.primary,
+          content: Text(state.error, style: AppTextStyles.snackbar),
+        ),
+      );
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    final signIn = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.background,
+        scrollable: true,
+        icon: const Icon(Icons.email_outlined, color: AppColors.primary, size: 36),
+        title: Text(state.error, style: AppTextStyles.sectionTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Если это ваш аккаунт, войдите в него. Для регистрации укажите другую почту.',
+              textAlign: TextAlign.center,
+              style: AppTextStyles.wordTranslation,
+            ),
+            const SizedBox(height: 20),
+            AppButton(
+              label: 'Войти',
+              onPressed: () => dialogContext.pop(true),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => dialogContext.pop(false),
+              child: const Text('Изменить почту', style: AppTextStyles.inputLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!context.mounted) return;
+    if (signIn == true) {
+      if (context.canPop()) {
+        context.pop(email);
+      } else {
+        context.go('/login');
+      }
+    } else if (signIn == false) {
+      _emailFocus.requestFocus();
+    }
   }
 
   @override
@@ -121,6 +185,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 // Форма ввода Почта
                 TextFormField(
                   controller: _emailController,
+                  focusNode: _emailFocus,
                   keyboardType: TextInputType.emailAddress,
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
@@ -196,24 +261,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: SizedBox(
                     width: 240,
                     child: BlocConsumer<AuthCubit, AuthState>(
-                      // listener обрабатывает действия навигации и всплывающие окна (вызывается 1 раз при смене стейта)
-                      listener: (context, state) {
-                        if (state is AuthSuccess) {
-                          context.go('/home');
-                        } else if (state is AuthFailure) {
-                          // Показываем ошибку от Firebase
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              backgroundColor: AppColors.primary,
-                              content: Text(
-                                state.error,
-                                style: AppTextStyles.snackbar,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      // builder отвечает только за прорисовку внешнего вида кнопки
+                      listener: _onAuthState,
                       builder: (context, state) {
                         return AppButton(
                           label: 'Зарегистрироваться',

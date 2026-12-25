@@ -194,6 +194,12 @@ class AppTextStyles {
     color: AppColors.secondary,
   );
 
+  /// Итоги занятия с карточками.
+  static final swipeResultTitle = screenTitle.copyWith(fontSize: 25);
+  static final swipeResultLabel = daysOneTitle.copyWith(fontSize: 15);
+  static final swipeResultCount = daysOneTitle.copyWith(fontSize: 29);
+  static final swipeReviewHint = wordTranslation.copyWith(fontSize: 16);
+
   /// Сообщение об отсутствии новых слов.
   static const TextStyle emptyLearningMessage = TextStyle(
     fontSize: 18,

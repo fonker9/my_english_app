@@ -1,13 +1,11 @@
-import 'dart:async';
 import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
-import 'package:my_english_app/core/srs/srs_engine.dart';
 import 'package:my_english_app/data/models/word.dart';
-import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/auth_repository.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
 import 'package:my_english_app/data/repositories/words_repository.dart';
+import 'package:my_english_app/features/learning/review_session.dart';
 import 'quiz_state.dart';
 
 /// Кубит для режима «Квиз» (4 варианта ответа, SRS).
@@ -16,23 +14,22 @@ class QuizCubit extends Cubit<QuizState> {
   static const int optionsCount = 4;
 
   final WordsRepository _wordsRepository;
-  final ProgressRepository _progressRepository;
+  final ReviewSession _session;
   final AuthRepository _authRepository;
   final Random _random;
 
-  Map<int, WordProgress> _progressMap = {};
-
   QuizCubit(
     this._wordsRepository,
-    this._progressRepository, [
+    ProgressRepository progressRepository, [
     AuthRepository? authRepository,
     Random? random,
-  ])  : _authRepository = authRepository ?? sl<AuthRepository>(),
+  ])  : _session = ReviewSession(progressRepository),
+        _authRepository = authRepository ?? sl<AuthRepository>(),
         _random = random ?? Random(),
         super(const QuizLoading());
 
   /// Загружает слова для повторения и формирует сессию квиза (до 10 вопросов).
-  Future<void> startQuiz() async {
+  Future<void> startQuiz({List<Word>? mistakes}) async {
     try {
       emit(const QuizLoading());
 
@@ -43,36 +40,26 @@ class QuizCubit extends Cubit<QuizState> {
       }
 
       final allWords = await _wordsRepository.getAllWords();
-      _progressMap = Map<int, WordProgress>.from(
-        await _progressRepository.loadAllProgress(uid),
+      final sessionWords = await _session.start(
+        uid: uid,
+        allWords: allWords,
+        limit: maxQuestionsPerSession,
+        random: _random,
+        mistakes: mistakes,
       );
-      final stats = await _progressRepository.loadStats(uid);
-
-      final now = DateTime.now();
-      final resetStats = SrsEngine.resetDailyCountersIfNeeded(stats, now);
-      if (resetStats != stats) {
-        await _progressRepository.updateStats(uid, resetStats);
-      }
-
-      final dueWords = allWords.where((word) {
-        final progress = _progressMap[word.id];
-        if (progress == null) return false;
-        return ProgressRepositoryImpl.isWordDueForReview(progress, now);
-      }).toList();
-
-      if (dueWords.isEmpty) {
+      if (isClosed) return;
+      if (sessionWords.isEmpty) {
         emit(const QuizEmpty());
         return;
       }
 
-      dueWords.shuffle(_random);
-      final sessionWords = dueWords.take(maxQuestionsPerSession).toList();
       final questions = sessionWords
           .map((word) => _buildQuestion(word, allWords))
           .toList();
 
       emit(QuizLoaded(questions: questions));
     } catch (e) {
+      if (isClosed) return;
       emit(QuizError('Ошибка запуска квиза: $e'));
     }
   }
@@ -88,38 +75,7 @@ class QuizCubit extends Cubit<QuizState> {
 
     final question = currentState.currentQuestion;
     final isCorrect = optionIndex == question.correctIndex;
-    final now = DateTime.now();
-
-    final currentProgress = _progressMap[question.word.id] ??
-        WordProgress(
-          wordId: question.word.id,
-          status: WordStatus.learning,
-          firstSeen: now,
-        );
-
-    final wasMastered = currentProgress.status == WordStatus.mastered;
-    final updatedProgress = SrsEngine.processAnswer(
-      current: currentProgress,
-      isCorrect: isCorrect,
-    );
-
-    _progressMap[question.word.id] = updatedProgress;
-    unawaited(_progressRepository.updateWordProgress(uid, updatedProgress));
-
-    final becameMastered =
-        !wasMastered && updatedProgress.status == WordStatus.mastered;
-    final currentStats = SrsEngine.resetDailyCountersIfNeeded(
-      _progressRepository.getLocalStats(uid),
-      now,
-    );
-    final updatedStats = SrsEngine.markStudyActivity(currentStats, now).copyWith(
-      todayReviews: currentStats.todayReviews + 1,
-      totalQuizCorrect: currentStats.totalQuizCorrect + (isCorrect ? 1 : 0),
-      totalQuizWrong: currentStats.totalQuizWrong + (isCorrect ? 0 : 1),
-      totalWordsLearned:
-          currentStats.totalWordsLearned + (becameMastered ? 1 : 0),
-    );
-    unawaited(_progressRepository.updateStats(uid, updatedStats));
+    _session.recordAnswer(uid, question.word, isCorrect);
 
     final updatedWrongWords = isCorrect
         ? currentState.wrongWords

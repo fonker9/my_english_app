@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:my_english_app/data/repositories/auth_repository.dart';
 
 /// Базовое состояние аутентификации.
 abstract class AuthState extends Equatable {
@@ -30,10 +31,26 @@ class AuthSuccess extends AuthState {
 
 /// Состояние ошибки аутентификации.
 class AuthFailure extends AuthState {
-  final String error;
+  final AuthIssue issue;
+  final String? registrationEmail;
 
-  const AuthFailure(this.error);
+  const AuthFailure(this.issue, {this.registrationEmail});
+
+  String get error => switch (issue) {
+    AuthIssue.emailInUse => 'Эта почта уже зарегистрирована',
+    AuthIssue.invalidEmail => 'Проверьте адрес электронной почты.',
+    AuthIssue.invalidCredentials => 'Неверная почта или пароль.',
+    AuthIssue.weakPassword => 'Придумайте более надёжный пароль.',
+    AuthIssue.userDisabled => 'Этот аккаунт отключён.',
+    AuthIssue.tooManyRequests => 'Слишком много попыток. Попробуйте позже.',
+    AuthIssue.network =>
+      'Проверьте подключение к интернету и повторите попытку.',
+    AuthIssue.unknown =>
+      registrationEmail == null
+          ? 'Не удалось войти. Попробуйте ещё раз.'
+          : 'Не удалось зарегистрироваться. Попробуйте ещё раз.',
+  };
 
   @override
-  List<Object?> get props => [error];
+  List<Object?> get props => [issue, registrationEmail];
 }

@@ -35,15 +35,18 @@ import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_state.dart';
+import 'package:my_english_app/features/learning/cubit/review_schedule_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_state.dart';
 import 'package:my_english_app/features/learning/cubit/writing_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/writing_state.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
+import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/features/learning/ui/swipe_screen.dart';
 import 'package:my_english_app/features/notifications/notification_service.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
+import 'package:my_english_app/shared/widgets/word_card.dart';
 
 class _TestAssetBundle extends CachingAssetBundle {
   final String jsonPayload;
@@ -881,7 +884,295 @@ void main() {
     });
   });
 
+  group('Итоги повторения', () {
+    final words = _FakeWordsRepository(
+      List.generate(
+        15,
+        (id) => Word(id: id, en: 'word$id', ru: 'слово$id', level: 'a1'),
+      ),
+    );
+
+    test('Расписание учитывает только активные слова из словаря', () {
+      final now = DateTime(2026, 12, 25, 15);
+      final next = now.add(const Duration(days: 1));
+      final schedule = ReviewSchedule.calculate(words.words, {
+        0: WordProgress(
+          wordId: 0,
+          status: WordStatus.learning,
+          nextReview: next,
+        ),
+        1: WordProgress(wordId: 1, status: WordStatus.review, nextReview: now),
+        2: WordProgress(
+          wordId: 2,
+          status: WordStatus.review,
+          nextReview: next.add(const Duration(days: 1)),
+        ),
+        3: WordProgress(
+          wordId: 3,
+          status: WordStatus.learning,
+          totalWrong: 1,
+          nextReview: next,
+        ),
+        4: WordProgress(
+          wordId: 4,
+          status: WordStatus.mastered,
+          nextReview: now,
+        ),
+        50: WordProgress(
+          wordId: 50,
+          status: WordStatus.review,
+          nextReview: now,
+        ),
+      }, now);
+      expect(schedule.remaining, 2);
+      expect(schedule.nextReview, next);
+    });
+
+    for (final mode in ['Квиз', 'Написание']) {
+      testWidgets('$mode — тренировка ошибок и продолжение оставшихся 5 слов', (
+        tester,
+      ) async {
+        addTearDown(() => sl.reset());
+        await tester.binding.setSurfaceSize(const Size(400, 850));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final auth = _FakeAuthRepository();
+        final progress = _FakeProgressRepository(
+          progressMap: {
+            for (final word in words.words)
+              word.id: WordProgress(
+                wordId: word.id,
+                status: WordStatus.learning,
+              ),
+          },
+        );
+        final settings = _FakeSettingsRepository(const UserSettings());
+        sl.registerFactory(() => AuthCubit(auth));
+        sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+        sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+        sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+        sl.registerFactory(() => ReviewScheduleCubit(words, progress, auth));
+        sl.registerFactory(() => QuizCubit(words, progress, auth, Random(42)));
+        sl.registerFactory(
+          () => WritingCubit(words, progress, auth, Random(42)),
+        );
+
+        Future<void> tap(String text) async {
+          final target = find.text(text).last;
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> answer({bool correct = true}) async {
+          if (mode == 'Квиз') {
+            final context = tester.element(find.byType(StudyWordCard));
+            final state = context.read<QuizCubit>().state as QuizLoaded;
+            final question = state.currentQuestion;
+            expect(question.options, hasLength(4));
+            final index = question.correctIndex + (correct ? 0 : 1);
+            await tap(question.options[index % 4]);
+          } else if (correct) {
+            final input = find.byType(TextField);
+            final state =
+                tester.element(input).read<WritingCubit>().state
+                    as WritingLoaded;
+            await tester.enterText(input, state.currentWord.en);
+            await tester.pump();
+            await tap('Проверить');
+          } else {
+            await tap('Не помню');
+          }
+          await tester.pump(const Duration(seconds: 2));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.pumpWidget(const MyApp());
+        await tester.pumpAndSettle();
+        await tap('Начать обучение');
+        await tap(mode);
+        for (var i = 0; i < 10; i++) {
+          await answer(correct: i >= 2);
+        }
+        final continueLabel = 'Продолжить ${mode.toLowerCase()} (5 слов)';
+        expect(find.text(continueLabel), findsOneWidget);
+        expect(find.text('80%'), findsOneWidget);
+        final stats = progress.stats;
+        final saved = Map.of(progress.progressMap);
+        final missed = saved.values
+            .where((w) => w.totalWrong > 0)
+            .map((w) => w.wordId)
+            .toSet();
+        expect(missed, hasLength(2));
+
+        await tap('Повторить ошибки (2 слова)');
+        expect(find.text('Повтор ошибок 1 из 2'), findsOneWidget);
+        for (var i = 0; i < 2; i++) {
+          final prompt = tester
+              .widget<StudyWordCard>(find.byType(StudyWordCard))
+              .prompt;
+          final word = words.words.singleWhere(
+            (w) => w.en == prompt || w.ru == prompt,
+          );
+          expect(missed.remove(word.id), isTrue);
+          await answer(correct: i == 1);
+        }
+        await tap('Повторить ошибки (1 слово)');
+        await answer();
+        expect(find.text('Ошибки исправлены!'), findsOneWidget);
+        expect(find.textContaining('Повторить ошибки'), findsNothing);
+        expect(progress.stats, stats);
+        expect(progress.progressMap, saved);
+
+        await tap(continueLabel);
+        expect(
+          find.text(mode == 'Квиз' ? 'Вопрос 1 из 5' : 'Слово 1 из 5'),
+          findsOneWidget,
+        );
+        for (var i = 0; i < 5; i++) {
+          await answer(correct: mode == 'Квиз' || i > 0);
+        }
+        expect(progress.stats.todayReviews, 15);
+        expect(find.text('Все повторения выполнены!'), findsOneWidget);
+        expect(find.textContaining('Следующее повторение'), findsOneWidget);
+        expect(find.textContaining('Продолжить'), findsNothing);
+        expect(find.text('Ещё раз'), findsNothing);
+        if (mode == 'Написание') {
+          final finalStats = progress.stats;
+          final finalProgress = Map.of(progress.progressMap);
+          await tap('Повторить ошибки (1 слово)');
+          await answer();
+          expect(progress.stats, finalStats);
+          expect(progress.progressMap, finalProgress);
+          expect(find.text('Все повторения выполнены!'), findsOneWidget);
+        }
+        expect(find.textContaining('Повторить ошибки'), findsNothing);
+
+        // Синхронизация изменила очередь, пока экран итогов открыт.
+        progress.progressMap.clear();
+        progress.emitCloudUpdate(auth.currentUid!);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Новые слова можно добавить в карточках.'),
+          findsOneWidget,
+        );
+        progress.progressMap[0] = const WordProgress(
+          wordId: 0,
+          status: WordStatus.learning,
+        );
+        progress.emitCloudUpdate(auth.currentUid!);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Продолжить ${mode.toLowerCase()} (1 слово)'),
+          findsOneWidget,
+        );
+        await tap('На главную');
+        expect(find.text('Начать обучение'), findsOneWidget);
+      });
+    }
+  });
+
+  group('Итоги свайп-карточек', () {
+    testWidgets('Отделяет дневную цель от счётчиков занятия и возвращает на главную', (tester) async {
+      addTearDown(() => sl.reset());
+      await tester.binding.setSurfaceSize(const Size(400, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final auth = _FakeAuthRepository();
+      final progress = _FakeProgressRepository(
+        stats: UserStats(todayNewWords: 14, lastStudyDate: DateTime.now()),
+      );
+      final settings = _FakeSettingsRepository(const UserSettings(dailyNewWordsGoal: 15));
+      final words = _FakeWordsRepository(const [
+        Word(id: 1, en: 'apple', ru: 'яблоко', level: 'a1'),
+        Word(id: 2, en: 'book', ru: 'книга', level: 'a1'),
+        Word(id: 3, en: 'snow', ru: 'снег', level: 'a1'),
+        Word(id: 4, en: 'home', ru: 'дом', level: 'a1'),
+      ]);
+      sl.registerFactory(() => AuthCubit(auth));
+      sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+      sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+      sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      Future<void> tap(String text) async {
+        final target = find.text(text).last;
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Начать обучение');
+      await tap('Карточки');
+      await tap('Знаю');
+      await tap('Знаю');
+      await tap('Учу');
+
+      expect(find.byType(SwipeResultScreen), findsOneWidget);
+      expect(find.text('Цель выполнена!'), findsOneWidget);
+      expect(find.text('15 из 15'), findsOneWidget);
+      expect(find.text('За это занятие'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('Первое повторение — завтра'), findsOneWidget);
+      expect(find.byType(SessionResultScreen), findsNothing);
+      expect(find.text('Ещё раз'), findsNothing);
+      expect(find.textContaining('%'), findsNothing);
+      await tap('На главную');
+      expect(find.text('15 / 15'), findsOneWidget);
+      await tap('Начать обучение');
+      await tap('Карточки');
+      expect(find.text('Цель выполнена!'), findsOneWidget);
+      expect(find.text('За это занятие'), findsNothing);
+    });
+
+    testWidgets('Карточки закончились до цели, на повторение ничего не добавлено', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const MaterialApp(
+        home: SwipeResultScreen(
+          result: SwipeFinished(learnedCount: 3, dailyGoal: 5, sessionKnowCount: 2),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Карточки закончились'), findsOneWidget);
+      expect(find.text('Цель выполнена!'), findsNothing);
+      expect(find.text('Первое повторение — завтра'), findsNothing);
+      final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
+      expect(bar.value, 0.6);
+      expect(find.text('На главную').hitTestable(), findsOneWidget);
+    });
+  });
+
   group('Регрессионные тесты исправленных багов', () {
+    testWidgets('После успешной регистрации открывается главная', (tester) async {
+      addTearDown(() => sl.reset());
+      final guest = _FakeAuthRepository(currentUid: null);
+      final user = _FakeAuthRepository();
+      final progress = _FakeProgressRepository();
+      final words = _FakeWordsRepository([]);
+      final settings = _FakeSettingsRepository(const UserSettings());
+      sl.registerFactory(() => AuthCubit(guest));
+      sl.registerFactory(() => ProfileCubit(progress, user));
+      sl.registerFactory(() => DictionaryCubit(words, progress, user));
+      sl.registerFactory(() => SwipeCubit(words, progress, settings, user));
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Зарегистрируйтесь'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Алексей');
+      await tester.enterText(fields.at(1), 'alex@example.com');
+      await tester.enterText(fields.at(2), 'sample-password');
+      final submit = find.text('Зарегистрироваться');
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Здравствуйте, Алексей'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
     testWidgets('SwipeScreen не падает если осталось ровно 1 unseen слово', (tester) async {
       final cubit = SwipeCubit(
         _FakeWordsRepository(const [

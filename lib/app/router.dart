@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
 import 'package:my_english_app/features/auth/ui/login_screen.dart';
@@ -8,9 +9,11 @@ import 'package:my_english_app/features/auth/ui/register_screen.dart';
 import 'package:my_english_app/features/dictionary/ui/dictionary_level_screen.dart';
 import 'package:my_english_app/features/dictionary/ui/dictionary_main_screen.dart';
 import 'package:my_english_app/features/home/ui/home_screen.dart';
+import 'package:my_english_app/features/learning/cubit/swipe_state.dart';
 import 'package:my_english_app/features/learning/ui/learning_hub_screen.dart';
 import 'package:my_english_app/features/learning/ui/quiz_screen.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
+import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/features/learning/ui/swipe_screen.dart';
 import 'package:my_english_app/features/learning/ui/writing_screen.dart';
 import 'package:my_english_app/features/main_tabs_screen.dart';
@@ -38,7 +41,12 @@ class _GoRouterRefreshStream extends ChangeNotifier {
 GoRouter createAppRouter(AuthCubit authCubit) {
   return GoRouter(
     initialLocation: '/home',
-    refreshListenable: _GoRouterRefreshStream(authCubit.stream),
+    // При загрузке и ошибке сохраняем стек форм и результат push.
+    refreshListenable: _GoRouterRefreshStream(
+      authCubit.stream.where(
+        (state) => state is AuthSuccess || state is AuthInitial,
+      ),
+    ),
     redirect: (context, state) {
       final isLoggedIn = authCubit.state is AuthSuccess;
       final isAuthRoute = state.matchedLocation == '/login' ||
@@ -97,19 +105,23 @@ GoRouter createAppRouter(AuthCubit authCubit) {
       ),
       GoRoute(
         path: '/learning/quiz',
-        builder: (_, _) => const QuizScreen(),
+        builder: (_, state) => QuizScreen(mistakes: state.extra as List<Word>?),
       ),
       GoRoute(
         path: '/learning/writing',
-        builder: (_, _) => const WritingScreen(),
+        builder: (_, state) => WritingScreen(mistakes: state.extra as List<Word>?),
       ),
       GoRoute(
         path: '/learning/result',
         redirect: (_, state) =>
-            state.extra is SessionResult ? null : '/learning',
-        builder: (_, state) => SessionResultScreen(
-          extra: state.extra! as SessionResult,
-        ),
+            state.extra is SessionResult || state.extra is SwipeFinished
+                ? null
+                : '/learning',
+        builder: (_, state) {
+          final result = state.extra;
+          if (result is SwipeFinished) return SwipeResultScreen(result: result);
+          return SessionResultScreen(extra: result as SessionResult);
+        },
       ),
 
       // --- Settings ---

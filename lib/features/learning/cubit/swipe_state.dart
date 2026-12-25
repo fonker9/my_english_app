@@ -85,6 +85,9 @@ class SwipeFinished extends SwipeState {
     this.sessionLearnCount = 0,
   });
 
+  bool get goalReached => learnedCount >= dailyGoal;
+  bool get hasSession => sessionKnowCount > 0 || sessionLearnCount > 0;
+
   @override
   List<Object?> get props => [
         learnedCount,

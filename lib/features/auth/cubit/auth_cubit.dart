@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:my_english_app/data/repositories/auth_repository.dart';
@@ -23,30 +22,33 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   /// Выполняет вход по email и паролю.
-  Future<void> signIn(String email, String password) async {
-    try {
-      emit(const AuthLoading());
-      final uid = await _authRepository.signIn(email, password);
-      emit(AuthSuccess(uid));
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Ошибка входа Firebase: ${e.code} / ${e.message}');
-      emit(AuthFailure('Firebase error: ${e.code}\n${e.message}'));
-    } catch (e) {
-      emit(AuthFailure('Неизвестная ошибка: $e'));
-    }
+  Future<void> signIn(String email, String password) {
+    return _authenticate(() => _authRepository.signIn(email, password));
   }
 
   /// Регистрирует нового пользователя с никнеймом.
-  Future<void> signUp(String email, String password, String nickname) async {
+  Future<void> signUp(String email, String password, String nickname) {
+    return _authenticate(
+      () => _authRepository.signUp(email, password, nickname),
+      registrationEmail: email.trim(),
+    );
+  }
+
+  Future<void> _authenticate(
+    Future<String> Function() request, {
+    String? registrationEmail,
+  }) async {
+    emit(const AuthLoading());
     try {
-      emit(const AuthLoading());
-      final uid = await _authRepository.signUp(email, password, nickname);
+      final uid = await request();
       emit(AuthSuccess(uid));
-    } on FirebaseAuthException catch (e) {
-      debugPrint('Ошибка регистрации Firebase: ${e.code} / ${e.message}');
-      emit(AuthFailure('Firebase error: ${e.code}\n${e.message}'));
-    } catch (e) {
-      emit(AuthFailure('Неизвестная ошибка: $e'));
+    } catch (error) {
+      emit(
+        AuthFailure(
+          error is AuthIssue ? error : AuthIssue.unknown,
+          registrationEmail: registrationEmail,
+        ),
+      );
     }
   }
 

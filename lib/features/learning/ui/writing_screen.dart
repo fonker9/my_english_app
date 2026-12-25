@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
+import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/features/learning/cubit/writing_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/writing_state.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
@@ -14,19 +15,23 @@ import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран режима «Написание» (пользователь вводит английское слово по русскому переводу).
 class WritingScreen extends StatelessWidget {
-  const WritingScreen({super.key});
+  const WritingScreen({super.key, this.mistakes});
+
+  final List<Word>? mistakes;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<WritingCubit>(
-      create: (_) => sl<WritingCubit>()..startSession(),
-      child: const _WritingView(),
+      create: (_) => sl<WritingCubit>()..startSession(mistakes: mistakes),
+      child: _WritingView(isPractice: mistakes != null),
     );
   }
 }
 
 class _WritingView extends StatefulWidget {
-  const _WritingView();
+  const _WritingView({required this.isPractice});
+
+  final bool isPractice;
 
   @override
   State<_WritingView> createState() => _WritingViewState();
@@ -94,6 +99,7 @@ class _WritingViewState extends State<_WritingView> {
                   wrongCount: state.wrongCount,
                   wrongWords: state.wrongWords,
                   retryRoute: '/learning/writing',
+                  isPractice: widget.isPractice,
                 ),
               );
             } else if (state is WritingLoaded && !state.isAnswered) {
@@ -135,7 +141,7 @@ class _WritingViewState extends State<_WritingView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SessionHeader(
-                      label: 'Слово',
+                      label: widget.isPractice ? 'Повтор ошибок' : 'Слово',
                       current: state.currentIndex + 1,
                       total: state.words.length,
                     ),

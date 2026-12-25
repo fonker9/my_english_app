@@ -11,6 +11,7 @@ import '../../data/sources/remote/firestore_progress_source.dart';
 import '../../features/auth/cubit/auth_cubit.dart';
 import '../../features/dictionary/cubit/dictionary_cubit.dart';
 import '../../features/learning/cubit/quiz_cubit.dart';
+import '../../features/learning/cubit/review_schedule_cubit.dart';
 import '../../features/learning/cubit/swipe_cubit.dart';
 import '../../features/learning/cubit/writing_cubit.dart';
 import '../../features/notifications/notification_service.dart';
@@ -58,6 +59,13 @@ Future<void> initDependencies() async {
 
   // --- Cubits ---
   sl.registerFactory(() => AuthCubit(sl<AuthRepository>()));
+  sl.registerFactory(
+    () => ReviewScheduleCubit(
+      sl<WordsRepository>(),
+      sl<ProgressRepository>(),
+      sl<AuthRepository>(),
+    ),
+  );
   sl.registerFactory(
     () => SwipeCubit(
       sl<WordsRepository>(),

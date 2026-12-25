@@ -20,12 +20,42 @@ class _LoginScreenState extends State<LoginScreen> {
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocus = FocusNode();
+
+  Future<void> _openRegistration() async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final email = await context.push<String>('/register');
+    if (!mounted || email == null) return;
+    _emailController.text = email;
+    _passwordController.clear();
+    setState(() => _obscurePassword = true);
+    _passwordFocus.requestFocus();
+  }
+
+  void _onAuthState(BuildContext context, AuthState state) {
+    // Экран входа остаётся в стеке во время регистрации.
+    if (state is! AuthFailure ||
+        state.registrationEmail != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.primary,
+          content: Text(state.error, style: AppTextStyles.snackbar),
+        ),
+      );
+  }
 
   // Освобождаем память при закрытии экрана
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -70,9 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 // Кликабельная надпись Зарегистрируйтесь
                 GestureDetector(
-                  onTap: () {
-                    context.push('/register');
-                  },
+                  onTap: _openRegistration,
                   child: const Text(
                     'Зарегистрируйтесь',
                     textAlign: TextAlign.center,
@@ -131,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 // Форма ввода Пароль
                 TextFormField(
                   controller: _passwordController,
+                  focusNode: _passwordFocus,
                   obscureText: _obscurePassword,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
@@ -171,21 +200,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: SizedBox(
                     width: 240,
                     child: BlocConsumer<AuthCubit, AuthState>(
-                      listener: (context, state) {
-                        if (state is AuthSuccess) {
-                          context.go('/home');
-                        } else if (state is AuthFailure) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              backgroundColor: AppColors.primary,
-                              content: Text(
-                                state.error,
-                                style: AppTextStyles.snackbar,
-                              ),
-                            ),
-                          );
-                        }
-                      },
+                      listener: _onAuthState,
                       builder: (context, state) {
                         return AppButton(
                           label: 'Войти',
