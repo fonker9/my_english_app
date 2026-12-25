@@ -6,9 +6,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive/hive.dart';
+import 'package:my_english_app/app/app.dart';
+import 'package:my_english_app/app/splash_screen.dart';
+import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/core/srs/srs_engine.dart';
 import 'package:my_english_app/core/sync/sync_service.dart';
 import 'package:my_english_app/core/utils/levenshtein.dart';
@@ -175,6 +179,67 @@ class _FakeSettingsRepository implements SettingsRepository {
 }
 
 void main() {
+  group('Заставка при запуске', () {
+    tearDown(() => sl.reset());
+
+    testWidgets('Книга плавно появляется перед входом гостя', (tester) async {
+      await tester.pumpWidget(SplashScreen(
+        initialize: () async {
+          final guest = _FakeAuthRepository(currentUid: null);
+          sl.registerFactory(() => AuthCubit(guest));
+        },
+        child: const MyApp(),
+      ));
+
+      final logo = find.byType(SvgPicture);
+      final fade = find.ancestor(of: logo, matching: find.byType(FadeTransition));
+      double opacity() => tester.widget<FadeTransition>(fade.first).opacity.value;
+      expect(opacity(), 0);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacity(), inExclusiveRange(0, 1));
+      expect(find.byType(MyApp), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(logo, findsNothing);
+      expect(find.text('Вход'), findsOneWidget);
+    });
+
+    testWidgets('Ждёт сервисы и открывает главную с сохранённой сессией', (
+      tester,
+    ) async {
+      final ready = Completer<void>();
+      await tester.pumpWidget(SplashScreen(
+        initialize: () async {
+          await ready.future;
+          final auth = _FakeAuthRepository();
+          final progress = _FakeProgressRepository();
+          final words = _FakeWordsRepository([]);
+          sl.registerFactory(() => AuthCubit(auth));
+          sl.registerFactory(() => ProfileCubit(progress, auth));
+          sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+        },
+        child: const MyApp(),
+      ));
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(SvgPicture), findsOneWidget);
+      expect(find.byType(MyApp), findsNothing);
+      ready.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Здравствуйте, Алексей'), findsOneWidget);
+    });
+
+    testWidgets('При сбое запуска сообщает об ошибке', (tester) async {
+      await tester.pumpWidget(SplashScreen(
+        initialize: () async => throw StateError('Ошибка запуска'),
+        child: const MyApp(),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Не удалось запустить'), findsOneWidget);
+      expect(find.byType(MyApp), findsNothing);
+    });
+  });
+
   group('SrsEngine', () {
     test('вычисляет интервалы 1 -> 2 -> 4 -> 8 -> 16 -> mastered (-1)', () {
       expect(SrsEngine.nextIntervalDays(0), 1);
