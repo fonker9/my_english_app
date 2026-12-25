@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:my_english_app/app/app_name.dart';
 import 'package:my_english_app/app/router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
@@ -94,7 +95,7 @@ class _MyAppState extends State<MyApp> {
           }
         },
         child: MaterialApp.router(
-          title: 'My English App',
+          title: appName,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,

@@ -16,7 +16,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const SplashScreen(initialize: _initializeApp, child: MyApp()));
 }
-
+  
 Future<void> _initializeApp() async {
   // 1. Firebase
   await Firebase.initializeApp(

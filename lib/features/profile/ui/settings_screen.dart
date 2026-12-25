@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:my_english_app/app/app_name.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
@@ -314,7 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             runSpacing: 4,
                             children: [
                               Text(
-                                'My English App',
+                                appName,
                                 style: AppTextStyles.inputLabel,
                               ),
                               Text(

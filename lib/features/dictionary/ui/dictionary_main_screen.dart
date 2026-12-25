@@ -19,6 +19,14 @@ class DictionaryMainScreen extends StatelessWidget {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: BlocBuilder<DictionaryCubit, DictionaryState>(
+          // Переключение категории и поиск не меняют сводку уровней и тем.
+          buildWhen: (previous, next) =>
+              previous is! DictionaryLoaded ||
+              next is! DictionaryLoaded ||
+              previous.filterMode != next.filterMode ||
+              previous.allWords != next.allWords ||
+              previous.availableTopics != next.availableTopics ||
+              previous.progressMap != next.progressMap,
           builder: (context, state) {
             if (state is DictionaryLoading) {
               return const Center(
@@ -128,10 +136,7 @@ class DictionaryMainScreen extends StatelessWidget {
         final masteredCount = state.masteredWordsForLevel(levelName);
 
         return GestureDetector(
-          onTap: () {
-            context.read<DictionaryCubit>().selectLevel(levelName);
-            context.push('/dictionary/$levelName');
-          },
+          onTap: () => context.push('/dictionary/$levelName'),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -162,10 +167,13 @@ class DictionaryMainScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '$totalCount слов',
-                            style: AppTextStyles.daysOneTitle,
+                          Expanded(
+                            child: Text(
+                              '$totalCount слов',
+                              style: AppTextStyles.daysOneTitle,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '$masteredCount / $totalCount',
                             style: AppTextStyles.cardMeta,
@@ -211,10 +219,7 @@ class DictionaryMainScreen extends StatelessWidget {
         final masteredCount = state.masteredWordsForTopic(topic);
 
         return GestureDetector(
-          onTap: () {
-            context.read<DictionaryCubit>().selectTopic(topic);
-            context.push('/dictionary/${Uri.encodeComponent(topic)}');
-          },
+          onTap: () => context.push('/dictionary/${Uri.encodeComponent(topic)}'),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -244,10 +249,13 @@ class DictionaryMainScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            topicDisplayName(topic),
-                            style: AppTextStyles.daysOneTitle,
+                          Expanded(
+                            child: Text(
+                              topicDisplayName(topic),
+                              style: AppTextStyles.daysOneTitle,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '$masteredCount / $totalCount',
                             style: AppTextStyles.cardMeta,

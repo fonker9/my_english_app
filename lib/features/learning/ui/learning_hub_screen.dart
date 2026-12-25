@@ -8,6 +8,8 @@ import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
+import 'package:my_english_app/features/profile/cubit/profile_state.dart';
+import 'package:my_english_app/shared/widgets/progress_bar.dart';
 
 /// Экран выбора режима обучения (Карточки, Квиз, Написание).
 class LearningHubScreen extends StatelessWidget {
@@ -23,6 +25,8 @@ class LearningHubScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<ProfileCubit>().state;
+    final profile = state is ProfileLoaded ? state : null;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -41,10 +45,7 @@ class LearningHubScreen extends StatelessWidget {
                     onPressed: () => context.pop(),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
-                    'Обучение',
-                    style: AppTextStyles.sectionHeader,
-                  ),
+                  const Text('Обучение', style: AppTextStyles.sectionHeader),
                 ],
               ),
               const SizedBox(height: 12),
@@ -59,10 +60,19 @@ class LearningHubScreen extends StatelessWidget {
                   builder: (context, state) {
                     final unseenCount = state is DictionaryLoaded
                         ? state.unseenWordsCount
-                        : 0;
+                        : null;
+                    // У квиза и написания общая очередь, как на главной.
                     final dueCount = state is DictionaryLoaded
                         ? state.dueForReviewCount
-                        : 0;
+                        : profile?.dueReviewsCount ?? 0;
+                    final reviewed = profile?.stats.todayReviews ?? 0;
+                    final reviewProgress = profile == null
+                        ? null
+                        : _ModeProgress(
+                            current: reviewed,
+                            goal: reviewed + dueCount,
+                            completedLabel: 'Всё повторено!',
+                          );
 
                     return ListView(
                       children: [
@@ -70,10 +80,17 @@ class LearningHubScreen extends StatelessWidget {
                           icon: Icons.style_rounded,
                           accentColor: AppColors.secondary,
                           title: 'Карточки',
-                          description:
-                              'Свайп-карточки для знакомства с новыми словами',
-                          availabilityText:
-                              'Доступно новых: ${RussianPlurals.wordsWithCount(unseenCount)}',
+                          progress: profile == null
+                              ? null
+                              : _ModeProgress(
+                                  current: profile.stats.todayNewWords.clamp(
+                                    0,
+                                    profile.dailyGoal,
+                                  ),
+                                  goal: profile.dailyGoal,
+                                  completedLabel: 'Цель выполнена!',
+                                  unseenCount: unseenCount,
+                                ),
                           onTap: () => _openMode(context, '/learning/swipe'),
                         ),
                         const SizedBox(height: 16),
@@ -81,9 +98,7 @@ class LearningHubScreen extends StatelessWidget {
                           icon: Icons.quiz_rounded,
                           accentColor: AppColors.primary,
                           title: 'Квиз',
-                          description: '4 варианта ответа, en ↔ ru (SRS)',
-                          availabilityText:
-                              'Для повторения: ${RussianPlurals.wordsWithCount(dueCount)}',
+                          progress: reviewProgress,
                           onTap: () => _openMode(context, '/learning/quiz'),
                         ),
                         const SizedBox(height: 16),
@@ -91,9 +106,7 @@ class LearningHubScreen extends StatelessWidget {
                           icon: Icons.edit_note_rounded,
                           accentColor: AppColors.levelB2,
                           title: 'Написание',
-                          description: 'Ввод английского слова вручную (SRS)',
-                          availabilityText:
-                              'Для повторения: ${RussianPlurals.wordsWithCount(dueCount)}',
+                          progress: reviewProgress,
                           onTap: () => _openMode(context, '/learning/writing'),
                         ),
                       ],
@@ -109,20 +122,87 @@ class LearningHubScreen extends StatelessWidget {
   }
 }
 
+/// Дневной прогресс карточек или общей очереди повторений.
+class _ModeProgress extends StatelessWidget {
+  const _ModeProgress({
+    required this.current,
+    required this.goal,
+    required this.completedLabel,
+    this.unseenCount,
+  });
+
+  final int current;
+  final int goal;
+  final String completedLabel;
+  final int? unseenCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = goal - current;
+    final completed = goal > 0 && remaining == 0;
+    final label = switch (unseenCount) {
+      _ when goal == 0 => 'Нет повторений',
+      _ when completed => completedLabel,
+      0 => 'Нет новых слов',
+      final int count when count < remaining =>
+        'Доступно ${RussianPlurals.wordsWithCount(count)}',
+      _ => 'Осталось ${RussianPlurals.wordsWithCount(remaining)}',
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 14),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (completed) ...[
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 18,
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(label, style: AppTextStyles.dailyRemaining),
+                ),
+              ],
+            ),
+            if (goal > 0)
+              Text('$current из $goal', style: AppTextStyles.swipeResultLabel),
+          ],
+        ),
+        const SizedBox(height: 9),
+        ProgressBar(
+          current: current,
+          total: goal,
+          backgroundColor: AppColors.background,
+          animate: true,
+        ),
+      ],
+    );
+  }
+}
+
 class _LearningModeCard extends StatelessWidget {
   final IconData icon;
   final Color accentColor;
   final String title;
-  final String description;
-  final String availabilityText;
+  final Widget? progress;
   final VoidCallback onTap;
 
   const _LearningModeCard({
     required this.icon,
     required this.accentColor,
     required this.title,
-    required this.description,
-    required this.availabilityText,
+    required this.progress,
     required this.onTap,
   });
 
@@ -136,48 +216,30 @@ class _LearningModeCard extends StatelessWidget {
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: accentColor,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                icon,
-                color: AppColors.background,
-                size: 30,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppTextStyles.daysOneTitle,
+            Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    borderRadius: BorderRadius.circular(16),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    description,
-                    style: AppTextStyles.wordTranslation,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    availabilityText,
-                    style: AppTextStyles.dailyCounter,
-                  ),
-                ],
-              ),
+                  child: Icon(icon, color: AppColors.background, size: 30),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(title, style: AppTextStyles.daysOneTitle)),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.primary,
+                  size: 28,
+                ),
+              ],
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: AppColors.primary,
-              size: 28,
-            ),
+            ?progress,
           ],
         ),
       ),

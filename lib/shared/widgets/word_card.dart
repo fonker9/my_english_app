@@ -95,6 +95,7 @@ class StudyWordCard extends StatelessWidget {
     this.transcriptionGap = 8,
     this.color = AppColors.cardDefault,
     this.actions,
+    this.hint,
   });
 
   final String title;
@@ -103,6 +104,7 @@ class StudyWordCard extends StatelessWidget {
   final double transcriptionGap;
   final Color color;
   final Widget? actions;
+  final Widget? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +137,12 @@ class StudyWordCard extends StatelessWidget {
                 ? AppTextStyles.flashcardLevel
                 : AppTextStyles.cardMeta,
           ),
-          if (!hasActions) const SizedBox(height: 16),
+          if (hasActions)
+            Expanded(
+              child: Align(alignment: const Alignment(0, 0.55), child: hint),
+            )
+          else
+            const SizedBox(height: 16),
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -154,6 +161,7 @@ class StudyWordCard extends StatelessWidget {
               ],
             ],
           ),
+          if (hasActions) const Spacer(),
           ?actions,
         ],
       ),

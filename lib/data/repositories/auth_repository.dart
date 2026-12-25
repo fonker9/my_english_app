@@ -30,6 +30,9 @@ abstract class AuthRepository {
   /// Идентификатор текущего пользователя.
   String? get currentUid;
 
+  /// Дата регистрации из метаданных аккаунта.
+  DateTime? get currentUserCreatedAt;
+
   /// Никнейм текущего пользователя.
   String? get currentDisplayName;
 
@@ -84,6 +87,9 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   String? get currentUid => _authSource.currentUid;
+
+  @override
+  DateTime? get currentUserCreatedAt => _authSource.currentUserCreatedAt;
 
   @override
   String? get currentDisplayName => _authSource.currentDisplayName;

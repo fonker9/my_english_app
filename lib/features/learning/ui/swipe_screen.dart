@@ -6,6 +6,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_state.dart';
+import 'package:my_english_app/features/learning/ui/flip_hint.dart';
 import 'package:my_english_app/features/learning/ui/swipe_result_screen.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
 import 'package:my_english_app/shared/widgets/word_card.dart';
@@ -20,6 +21,36 @@ class SwipeScreen extends StatefulWidget {
 
 class _SwipeScreenState extends State<SwipeScreen> {
   final CardSwiperController _swiperController = CardSwiperController();
+  bool _checkedHint = false;
+  bool _dismissedHint = false;
+  bool _showHint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkHint());
+  }
+
+  Future<void> _checkHint() async {
+    if (!mounted || _checkedHint || _dismissedHint) return;
+    final cubit = context.read<SwipeCubit>();
+    if (cubit.state is! SwipeLoaded || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    _checkedHint = true;
+    final show = await cubit.claimFlipHint();
+    if (mounted && show && !_dismissedHint) setState(() => _showHint = true);
+  }
+
+  void _dismissHint() {
+    _dismissedHint = true;
+    if (_showHint) setState(() => _showHint = false);
+  }
+
+  void _swipe(CardSwiperDirection direction) {
+    _dismissHint();
+    _swiperController.swipe(direction);
+  }
 
   @override
   void dispose() {
@@ -36,12 +67,16 @@ class _SwipeScreenState extends State<SwipeScreen> {
     };
 
     return GestureDetector(
-      onTap: context.read<SwipeCubit>().toggleCardSide,
+      onTap: () {
+        _dismissHint();
+        context.read<SwipeCubit>().toggleCardSide();
+      },
       child: StudyWordCard(
         title: '${word.level.toUpperCase()} Level',
         prompt: state.isFront ? word.en : word.ru,
         transcription: state.isFront ? word.transcription : '',
         color: color,
+        hint: index == state.currentIndex ? FlipHint(visible: _showHint) : null,
         actions: Row(
           children: [
             Expanded(
@@ -49,8 +84,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
                 label: 'Знаю',
                 textStyle: AppTextStyles.cardActionButton,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                onPressed: () =>
-                    _swiperController.swipe(CardSwiperDirection.left),
+                onPressed: () => _swipe(CardSwiperDirection.left),
               ),
             ),
             const SizedBox(width: 16),
@@ -60,8 +94,7 @@ class _SwipeScreenState extends State<SwipeScreen> {
                 color: AppColors.secondary,
                 textStyle: AppTextStyles.cardActionButton,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                onPressed: () =>
-                    _swiperController.swipe(CardSwiperDirection.right),
+                onPressed: () => _swipe(CardSwiperDirection.right),
               ),
             ),
           ],
@@ -74,9 +107,12 @@ class _SwipeScreenState extends State<SwipeScreen> {
   Widget build(BuildContext context) {
     return BlocConsumer<SwipeCubit, SwipeState>(
       // При последнем свайпе передаём снимок занятия до обновления кубита.
-      listenWhen: (_, state) => state is SwipeFinished && state.hasSession,
       listener: (context, state) {
-        context.pushReplacement('/learning/result', extra: state);
+        if (state is SwipeFinished && state.hasSession) {
+          context.pushReplacement('/learning/result', extra: state);
+        } else if (state is SwipeLoaded && !_checkedHint) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _checkHint());
+        }
       },
       buildWhen: (_, state) => state is! SwipeFinished || !state.hasSession,
       builder: (context, state) {
@@ -182,7 +218,11 @@ class _SwipeScreenState extends State<SwipeScreen> {
                 maxAngle: 30,
                 threshold: 30,
                 duration: const Duration(milliseconds: 400),
+                onSwipeDirectionChange: (horizontal, _) {
+                  if (horizontal != CardSwiperDirection.none) _dismissHint();
+                },
                 onSwipe: (previousIndex, currentIndex, direction) {
+                  _dismissHint();
                   if (direction == CardSwiperDirection.left) {
                     context.read<SwipeCubit>().knowWord();
                   } else if (direction == CardSwiperDirection.right) {

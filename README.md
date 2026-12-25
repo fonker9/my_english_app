@@ -1,6 +1,6 @@
-# my_english_app
+# Memora
 
-A new Flutter project.
+Приложение на Flutter для изучения английских слов с карточками, квизами и интервальным повторением.
 
 ## Getting Started
 

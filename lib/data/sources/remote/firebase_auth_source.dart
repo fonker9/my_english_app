@@ -46,6 +46,9 @@ class FirebaseAuthSource {
   /// Идентификатор текущего авторизованного пользователя.
   String? get currentUid => _auth.currentUser?.uid;
 
+  /// Момент создания аккаунта, независимо от последнего входа и установки.
+  DateTime? get currentUserCreatedAt => _auth.currentUser?.metadata.creationTime;
+
   /// Никнейм текущего авторизованного пользователя.
   String? get currentDisplayName => _auth.currentUser?.displayName;
 

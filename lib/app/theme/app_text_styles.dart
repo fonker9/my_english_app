@@ -197,6 +197,10 @@ class AppTextStyles {
   /// Итоги занятия с карточками.
   static final swipeResultTitle = screenTitle.copyWith(fontSize: 25);
   static final swipeResultLabel = daysOneTitle.copyWith(fontSize: 15);
+  static final dictionaryTabCountSelected = daysOneTitle.copyWith(
+    color: AppColors.background,
+  );
+  static final dailyRemaining = dailyCounter.copyWith(color: AppColors.success);
   static final swipeResultCount = daysOneTitle.copyWith(fontSize: 29);
   static final swipeReviewHint = wordTranslation.copyWith(fontSize: 16);
 
@@ -266,6 +270,14 @@ class AppTextStyles {
     fontSize: 18,
     fontWeight: FontWeight.w600,
     color: AppColors.white,
+  );
+
+  /// Подсказка о перевороте карточки.
+  static const TextStyle flipHint = TextStyle(
+    fontFamily: fontSfPro,
+    fontSize: 15,
+    fontWeight: FontWeight.w500,
+    color: AppColors.background,
   );
 
   /// Текст всплывающих уведомлений (SnackBar).

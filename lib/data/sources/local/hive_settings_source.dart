@@ -4,6 +4,7 @@ import '../../models/user_settings.dart';
 /// Локальный источник данных (Hive) для настроек пользователя.
 class HiveSettingsSource {
   static const String userSettingsBoxName = 'user_settings';
+  static const String flipHintsBoxName = 'card_flip_hints';
   static const String _settingsKey = 'default';
 
   final Box<UserSettings>? _customBox;
@@ -21,5 +22,14 @@ class HiveSettingsSource {
   /// Сохраняет настройки в Hive.
   Future<void> saveSettings(UserSettings settings) async {
     await _box.put(_settingsKey, settings);
+  }
+
+  /// Отметки хранятся отдельно от общих настроек и привязаны к аккаунту.
+  Future<bool> claimFlipHint(String uid, int dayIndex) async {
+    final hints = await Hive.openBox<bool>(flipHintsBoxName);
+    final key = '$uid:$dayIndex';
+    if (hints.containsKey(key)) return false;
+    await hints.put(key, true);
+    return true;
   }
 }

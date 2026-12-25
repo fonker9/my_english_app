@@ -65,6 +65,9 @@ class _TestAssetBundle extends CachingAssetBundle {
 
 class _FakeAuthRepository implements AuthRepository {
   @override
+  final DateTime? currentUserCreatedAt;
+
+  @override
   final String? currentUid;
 
   @override
@@ -74,6 +77,7 @@ class _FakeAuthRepository implements AuthRepository {
   final String? currentEmail;
 
   _FakeAuthRepository({
+    this.currentUserCreatedAt,
     this.currentUid = 'user_1',
     this.currentDisplayName = 'Алексей',
     this.currentEmail = 'alex@example.com',
@@ -142,7 +146,7 @@ class _FakeProgressRepository implements ProgressRepository {
   Stream<String> get cloudUpdates => _cloudUpdatesController.stream;
 
   @override
-  Map<int, WordProgress> getLocalProgress(String uid) => progressMap;
+  Map<int, WordProgress> getLocalProgress(String uid) => Map.of(progressMap);
 
   @override
   UserStats getLocalStats(String uid) => stats;
@@ -153,7 +157,7 @@ class _FakeProgressRepository implements ProgressRepository {
   @override
   Future<Map<int, WordProgress>> loadAllProgress(String uid) async {
     loadAllCalls++;
-    return progressMap;
+    return getLocalProgress(uid);
   }
 
   @override
@@ -174,6 +178,12 @@ class _FakeProgressRepository implements ProgressRepository {
 }
 
 class _FakeSettingsRepository implements SettingsRepository {
+  final hints = <(String, int)>{};
+
+  @override
+  Future<bool> claimFlipHint(String uid, int dayIndex) async =>
+      hints.add((uid, dayIndex));
+
   UserSettings settings;
 
   _FakeSettingsRepository(this.settings);
@@ -191,7 +201,7 @@ void main() {
   group('Заставка при запуске', () {
     tearDown(() => sl.reset());
 
-    testWidgets('Книга плавно появляется перед входом гостя', (tester) async {
+    testWidgets('Книга и Memora плавно появляются при запуске', (tester) async {
       await tester.pumpWidget(SplashScreen(
         initialize: () async {
           final guest = _FakeAuthRepository(currentUid: null);
@@ -206,10 +216,16 @@ void main() {
       expect(opacity(), 0);
       await tester.pump(const Duration(milliseconds: 300));
       expect(opacity(), inExclusiveRange(0, 1));
+      expect(
+        find.descendant(of: fade.first, matching: find.text('Memora')),
+        findsOneWidget,
+      );
       expect(find.byType(MyApp), findsNothing);
 
       await tester.pumpAndSettle();
       expect(logo, findsNothing);
+      final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.title, 'Memora');
       expect(find.text('Вход'), findsOneWidget);
     });
 
@@ -365,6 +381,16 @@ void main() {
       if (tempDir.existsSync()) {
         tempDir.deleteSync(recursive: true);
       }
+    });
+
+    test('Подсказка хранится в Hive по аккаунту и дню после перезапуска', () async {
+      final settings = SettingsRepositoryImpl(HiveSettingsSource());
+      expect(await settings.claimFlipHint('first', 0), isTrue);
+      await Hive.box<bool>(HiveSettingsSource.flipHintsBoxName).close();
+      expect(await settings.claimFlipHint('first', 0), isFalse);
+      expect(await settings.claimFlipHint('second', 0), isTrue);
+      expect(await settings.claimFlipHint('first', 1), isTrue);
+      expect(await settings.claimFlipHint('first', 1), isFalse);
     });
 
     test('WordProgressAdapter, UserStatsAdapter и UserSettingsAdapter сохраняют и читают данные', () async {
@@ -1194,6 +1220,9 @@ void main() {
         await tester.pumpWidget(const MyApp());
         await tester.pumpAndSettle();
         await tap('Начать обучение');
+        expect(find.text('0 из 15'), findsNWidgets(2));
+        expect(find.text('Осталось 15 слов'), findsNWidgets(2));
+        expect(find.textContaining('(SRS)'), findsNothing);
         await tap(mode);
         for (var i = 0; i < 10; i++) {
           await answer(correct: i >= 2);
@@ -1272,11 +1301,339 @@ void main() {
         );
         await tap('На главную');
         expect(find.text('Начать обучение'), findsOneWidget);
+        await tap('Начать обучение');
+        expect(find.text('15 из 16'), findsNWidgets(2));
+        expect(find.text('Осталось 1 слово'), findsNWidgets(2));
+        List<double?> reviewBars() => tester
+            .widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+            .skip(1)
+            .map((bar) => bar.value)
+            .toList();
+        expect(reviewBars(), [15 / 16, 15 / 16]);
+
+        progress.progressMap.clear();
+        progress.emitCloudUpdate(auth.currentUid!);
+        await tester.pumpAndSettle();
+        expect(find.text('Всё повторено!'), findsNWidgets(2));
+        expect(find.text('15 из 15'), findsNWidgets(2));
+        expect(reviewBars(), [1.0, 1.0]);
       });
     }
   });
 
+  group('Подсказка о перевороте', () {
+    final words = _FakeWordsRepository(const [
+      Word(id: 1, en: 'book', ru: 'книга', level: 'a1'),
+      Word(id: 2, en: 'apple', ru: 'яблоко', level: 'a1'),
+    ]);
+    late _FakeSettingsRepository settings;
+    late TestDayRepository progress;
+    late DateTime today;
+
+    setUp(() {
+      settings = _FakeSettingsRepository(const UserSettings());
+      progress = TestDayRepository(_FakeProgressRepository());
+      today = DateTime.now();
+    });
+
+    SwipeCubit create(DateTime? created) {
+      final cubit = SwipeCubit(
+        words,
+        progress,
+        settings,
+        _FakeAuthRepository(currentUserCreatedAt: created),
+      );
+      addTearDown(cubit.close);
+      return cubit;
+    }
+
+    test('Только день регистрации и следующий календарный день', () async {
+      final yesterday = DateTime(
+        today.year,
+        today.month,
+        today.day - 1,
+        23,
+        59,
+      );
+      final second = create(yesterday.toUtc());
+      await second.loadWords();
+      expect(await second.claimFlipHint(), isTrue);
+      expect(await second.claimFlipHint(), isFalse);
+      expect(settings.hints, {('user_1', 1)});
+      for (final date in [
+        null,
+        DateTime(today.year, today.month, today.day - 2, 23, 59),
+        DateTime(today.year, today.month, today.day + 1),
+      ]) {
+        final cubit = create(date);
+        await cubit.loadWords();
+        expect(await cubit.claimFlipHint(), isFalse);
+      }
+    });
+
+    test('Тестовый день не расходует настоящий показ', () async {
+      final cubit = create(today);
+      progress.advance('user_1');
+      await cubit.loadWords();
+      expect(await cubit.claimFlipHint(), isTrue);
+      expect(await cubit.claimFlipHint(), isFalse);
+      progress.advance('user_1');
+      await cubit.loadWords();
+      expect(await cubit.claimFlipHint(), isFalse);
+      expect(settings.hints, isEmpty);
+      progress.reset();
+      await cubit.loadWords();
+      expect(await cubit.claimFlipHint(), isTrue);
+      expect(settings.hints, {('user_1', 0)});
+    });
+
+    for (final swipe in [false, true]) {
+      testWidgets(
+        'Облачко показывается один раз и исчезает при ${swipe ? "свайпе" : "нажатии"}',
+        (tester) async {
+          await tester.binding.setSurfaceSize(const Size(360, 720));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          final cubit = create(today);
+          final router = GoRouter(
+            routes: [
+              GoRoute(path: '/', builder: (_, _) => const SizedBox()),
+              GoRoute(path: '/cards', builder: (_, _) => const SwipeScreen()),
+            ],
+          );
+          addTearDown(router.dispose);
+          await tester.pumpWidget(
+            BlocProvider.value(
+              value: cubit,
+              child: MaterialApp.router(routerConfig: router),
+            ),
+          );
+          await tester.pumpAndSettle();
+          if (swipe) await cubit.loadWords();
+          expect(settings.hints, isEmpty);
+          router.push('/cards');
+          await tester.pump();
+          if (!swipe) {
+            await tester.pump(const Duration(milliseconds: 400));
+            expect(find.byType(CircularProgressIndicator), findsOneWidget);
+            expect(settings.hints, isEmpty);
+            await cubit.loadWords();
+          }
+          await tester.pumpAndSettle();
+          final hint = find.textContaining('Нажмите на карточку');
+          expect(hint, findsOneWidget);
+          expect(settings.hints, {('user_1', 0)});
+          if (swipe) {
+            await tester.drag(find.text('book'), const Offset(-240, 0));
+            await tester.pumpAndSettle();
+            expect((cubit.state as SwipeLoaded).currentIndex, 1);
+          } else {
+            await tester.tapAt(tester.getCenter(hint));
+            await tester.pumpAndSettle();
+            expect(find.text('книга'), findsOneWidget);
+            await tester.tap(find.text('книга'));
+            await tester.pumpAndSettle();
+            expect(find.text('book'), findsOneWidget);
+          }
+          expect(hint, findsNothing);
+          router.pop();
+          await tester.pumpAndSettle();
+          await cubit.loadWords();
+          router.push('/cards');
+          await tester.pumpAndSettle();
+          expect(hint, findsNothing);
+        },
+      );
+    }
+  });
+
+  group('Вкладки словаря', () {
+    Future<void> openDictionary(WidgetTester tester) async {
+      addTearDown(() => sl.reset());
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final words = _FakeWordsRepository([
+        for (var i = 0; i < 494; i++)
+          Word(id: i, en: 'word$i', ru: 'слово$i', level: 'a1'),
+        const Word(id: 500, en: 'soup', ru: 'суп', level: 'b1', topic: 'food'),
+      ]);
+      final auth = _FakeAuthRepository();
+      final progress = _FakeProgressRepository(
+        progressMap: {
+          0: const WordProgress(wordId: 0, status: WordStatus.review),
+          for (var i = 1; i < 23; i++)
+            i: WordProgress(wordId: i, status: WordStatus.learning),
+          23: const WordProgress(wordId: 23, status: WordStatus.mastered),
+        },
+      );
+      final settings = _FakeSettingsRepository(const UserSettings());
+      sl.registerFactory(() => AuthCubit(auth));
+      sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+      sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+      sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      GoRouter.of(
+        tester.element(find.text('Начать обучение')),
+      ).go('/dictionary');
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('A1 строит только видимые карточки и сохраняет прокрутку', (
+      tester,
+    ) async {
+      await openDictionary(tester);
+      await tester.tap(find.text('A1'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 / 494'), findsOneWidget);
+      expect(find.text('23'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('470'), findsOneWidget);
+      expect(find.text('word0'), findsOneWidget);
+      final tabs = ['На изучении', 'Изучено', 'Новые'];
+      final x = tabs
+          .map((label) => tester.getCenter(find.text(label)).dx)
+          .toList();
+      expect(x[0], lessThan(x[1]));
+      expect(x[1], lessThan(x[2]));
+
+      await tester.drag(find.byType(TabBarView), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('word23'), findsOneWidget);
+      await tester.tap(find.text('Новые'));
+      await tester.pumpAndSettle();
+      expect(find.text('word24'), findsOneWidget);
+      expect(
+        find.byType(WordCard, skipOffstage: false).evaluate().length,
+        lessThan(40),
+      );
+      expect(find.text('word493'), findsNothing);
+      final top = tester.getTopLeft(find.text('Новые'));
+      await tester.drag(find.byType(ListView), const Offset(0, -460));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('Новые')), top);
+      double offset() => tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      final before = offset();
+      expect(before, greaterThan(0));
+      await tester.tap(find.text('На изучении'));
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+      await tester.tap(find.text('Новые'));
+      await tester.pumpAndSettle();
+      expect(offset(), closeTo(before, 0.1));
+
+      await tester.enterText(find.byType(TextField), 'СЛОВО23');
+      await tester.pumpAndSettle();
+      expect(find.text('word230'), findsOneWidget);
+      expect(find.text('1 / 494'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'WoRd0');
+      await tester.pumpAndSettle();
+      expect(find.text('word0'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'soup');
+      await tester.pumpAndSettle();
+      expect(find.text('Ничего не найдено'), findsOneWidget);
+      await tester.tap(find.byTooltip('Очистить поиск'));
+      await tester.pumpAndSettle();
+      expect(find.text('470'), findsOneWidget);
+    });
+
+    testWidgets(
+      'Тема без прогресса открывает новые слова и допускает пустые вкладки',
+      (tester) async {
+        await openDictionary(tester);
+        await tester.tap(find.text('По темам'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Еда'));
+        await tester.pumpAndSettle();
+        expect(find.text('0 / 1'), findsOneWidget);
+        expect(find.text('soup'), findsOneWidget);
+        expect(find.text('word24'), findsNothing);
+        await tester.tap(find.text('На изучении'));
+        await tester.pumpAndSettle();
+        expect(find.text('Список пуст'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'суп');
+        await tester.pumpAndSettle();
+        expect(find.text('soup'), findsOneWidget);
+      },
+    );
+  });
+
   group('Итоги свайп-карточек', () {
+    testWidgets('Обучение показывает остаток до дневной цели и доступные слова', (tester) async {
+      addTearDown(() => sl.reset());
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final auth = _FakeAuthRepository();
+      final progress = _FakeProgressRepository(
+        stats: UserStats(todayNewWords: 9, lastStudyDate: DateTime.now()),
+      );
+      final settings = _FakeSettingsRepository(
+        const UserSettings(dailyNewWordsGoal: 15),
+      );
+      final words = _FakeWordsRepository(List.generate(
+        20,
+        (id) => Word(id: id, en: 'word$id', ru: 'слово$id', level: 'a1'),
+      ));
+      sl.registerFactory(() => AuthCubit(auth));
+      sl.registerFactory(() => ProfileCubit(progress, auth, settings));
+      sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+      sl.registerFactory(() => SwipeCubit(words, progress, settings, auth));
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      final start = find.text('Начать обучение');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      double? fraction() => tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator).first,
+      ).value;
+      expect(find.text('Нет повторений'), findsNWidgets(2));
+      expect(find.text('0 из 0'), findsNothing);
+      expect(find.text('Всё повторено!'), findsNothing);
+      expect(find.text('Осталось 6 слов'), findsOneWidget);
+      expect(find.text('9 из 15'), findsOneWidget);
+      expect(find.textContaining('Доступно новых'), findsNothing);
+      expect(fraction(), 0.6);
+
+      final context = tester.element(find.text('Карточки'));
+      final profile = context.read<ProfileCubit>();
+      final dictionary = context.read<DictionaryCubit>();
+      settings.settings = const UserSettings(dailyNewWordsGoal: 10);
+      await profile.loadProfile();
+      await tester.pumpAndSettle();
+      expect(find.text('Осталось 1 слово'), findsOneWidget);
+      expect(fraction(), 0.9);
+
+      progress.stats = progress.stats.copyWith(
+        lastStudyDate: DateTime.now().subtract(const Duration(days: 1)),
+      );
+      await profile.loadProfile();
+      await tester.pumpAndSettle();
+      expect(find.text('Осталось 10 слов'), findsOneWidget);
+      expect(fraction(), 0);
+      for (var id = 0; id < 18; id++) {
+        progress.progressMap[id] = WordProgress(wordId: id, status: WordStatus.mastered);
+      }
+      await dictionary.refreshWords();
+      await tester.pumpAndSettle();
+      expect(find.text('Доступно 2 слова'), findsOneWidget);
+      for (var id = 18; id < 20; id++) {
+        progress.progressMap[id] = WordProgress(wordId: id, status: WordStatus.mastered);
+      }
+      await dictionary.refreshWords();
+      await tester.pumpAndSettle();
+      expect(find.text('Нет новых слов'), findsOneWidget);
+      expect(find.text('Цель выполнена!'), findsNothing);
+    });
+
     testWidgets('Отделяет дневную цель от счётчиков занятия и возвращает на главную', (tester) async {
       addTearDown(() => sl.reset());
       await tester.binding.setSurfaceSize(const Size(400, 850));
@@ -1307,6 +1664,8 @@ void main() {
       }
 
       await tap('Начать обучение');
+      expect(find.text('Осталось 1 слово'), findsOneWidget);
+      expect(find.text('14 из 15'), findsOneWidget);
       await tap('Карточки');
       await tap('Знаю');
       await tap('Знаю');
@@ -1325,6 +1684,10 @@ void main() {
       await tap('На главную');
       expect(find.text('15 / 15'), findsOneWidget);
       await tap('Начать обучение');
+      expect(find.text('Цель выполнена!'), findsOneWidget);
+      expect(find.text('15 из 15'), findsOneWidget);
+      final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator).first);
+      expect(bar.value, 1);
       await tap('Карточки');
       expect(find.text('Цель выполнена!'), findsOneWidget);
       expect(find.text('За это занятие'), findsNothing);

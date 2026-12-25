@@ -33,7 +33,7 @@ class DictionaryLoaded extends DictionaryState {
   final String searchQuery;
   final StudyDay studyDay;
 
-  const DictionaryLoaded({
+  DictionaryLoaded({
     required this.allWords,
     required this.progressMap,
     required this.availableTopics,
@@ -49,9 +49,8 @@ class DictionaryLoaded extends DictionaryState {
       progressMap[wordId]?.status ?? WordStatus.unseen;
 
   /// Общее количество ещё не изученных слов (`unseen`).
-  int get unseenWordsCount => allWords
-      .where((word) => statusOf(word.id) == WordStatus.unseen)
-      .length;
+  int get unseenWordsCount =>
+      allWords.where((word) => statusOf(word.id) == WordStatus.unseen).length;
 
   /// Количество слов, готовых к повторению в Квизе и Написании сегодня.
   int get dueForReviewCount {
@@ -63,19 +62,61 @@ class DictionaryLoaded extends DictionaryState {
     }).length;
   }
 
-  /// Новые слова (`unseen`) в выбранном уровне/теме и с учётом поиска.
-  List<Word> get newWordsFiltered =>
-      _filterWords((status) => status == WordStatus.unseen);
+  // Все три вкладки и счётчик уровня используют один проход по словарю.
+  late final _selection = _groupSelection();
 
-  /// Слова на изучении (`learning` + `review`) с учётом фильтра и поиска.
-  List<Word> get learningWordsFiltered => _filterWords(
-        (status) =>
-            status == WordStatus.learning || status == WordStatus.review,
-      );
+  List<Word> get learningWordsFiltered => _selection.learning;
+  List<Word> get masteredWordsFiltered => _selection.mastered;
+  List<Word> get newWordsFiltered => _selection.unseen;
+  int get totalWordsInSelection => _selection.total;
+  int get masteredWordsInSelection => _selection.masteredTotal;
 
-  /// Полностью изученные слова (`mastered`) с учётом фильтра и поиска.
-  List<Word> get masteredWordsFiltered =>
-      _filterWords((status) => status == WordStatus.mastered);
+  ({
+    List<Word> learning,
+    List<Word> mastered,
+    List<Word> unseen,
+    int total,
+    int masteredTotal,
+  })
+  _groupSelection() {
+    final level = selectedLevel?.toLowerCase();
+    final topic = selectedTopic?.toLowerCase();
+    final query = searchQuery.trim().toLowerCase();
+    final learning = <Word>[];
+    final mastered = <Word>[];
+    final unseen = <Word>[];
+    var total = 0;
+    var masteredTotal = 0;
+
+    for (final word in allWords) {
+      if (level != null && word.level.toLowerCase() != level) continue;
+      if (topic != null && word.topic.toLowerCase() != topic) continue;
+      final status = statusOf(word.id);
+      // Поиск влияет на вкладки, но не на прогресс в заголовке.
+      total++;
+      if (status == WordStatus.mastered) masteredTotal++;
+      if (query.isNotEmpty &&
+          !word.en.toLowerCase().contains(query) &&
+          !word.ru.toLowerCase().contains(query)) {
+        continue;
+      }
+      switch (status) {
+        case WordStatus.learning || WordStatus.review:
+          learning.add(word);
+        case WordStatus.mastered:
+          mastered.add(word);
+        case WordStatus.unseen:
+          unseen.add(word);
+      }
+    }
+    return (
+      learning: List<Word>.unmodifiable(learning),
+      mastered: List<Word>.unmodifiable(mastered),
+      unseen: List<Word>.unmodifiable(unseen),
+      total: total,
+      masteredTotal: masteredTotal,
+    );
+  }
 
   /// Количество всех слов для уровня [level].
   int totalWordsForLevel(String level) {
@@ -113,39 +154,6 @@ class DictionaryLoaded extends DictionaryState {
         .length;
   }
 
-  /// Общее число слов в текущем выбранном уровне или теме (без поискового фильтра).
-  int get totalWordsInSelection {
-    return allWords.where(_matchesCategory).length;
-  }
-
-  /// Число изученных (`mastered`) слов в текущем выбранном уровне или теме.
-  int get masteredWordsInSelection {
-    return allWords
-        .where(
-          (w) => _matchesCategory(w) && statusOf(w.id) == WordStatus.mastered,
-        )
-        .length;
-  }
-
-  List<Word> _filterWords(bool Function(WordStatus status) statusPredicate) {
-    final query = searchQuery.trim().toLowerCase();
-    return allWords.where((word) {
-      if (!_matchesCategory(word)) return false;
-      if (!statusPredicate(statusOf(word.id))) return false;
-      if (query.isEmpty) return true;
-      return word.en.toLowerCase().contains(query) ||
-          word.ru.toLowerCase().contains(query);
-    }).toList();
-  }
-
-  bool _matchesCategory(Word word) {
-    final matchesLevel = selectedLevel == null ||
-        word.level.toLowerCase() == selectedLevel!.toLowerCase();
-    final matchesTopic = selectedTopic == null ||
-        word.topic.toLowerCase() == selectedTopic!.toLowerCase();
-    return matchesLevel && matchesTopic;
-  }
-
   DictionaryLoaded copyWith({
     List<Word>? allWords,
     Map<int, WordProgress>? progressMap,
@@ -174,15 +182,15 @@ class DictionaryLoaded extends DictionaryState {
 
   @override
   List<Object?> get props => [
-        allWords,
-        progressMap,
-        availableTopics,
-        filterMode,
-        selectedLevel,
-        selectedTopic,
-        searchQuery,
-        studyDay,
-      ];
+    allWords,
+    progressMap,
+    availableTopics,
+    filterMode,
+    selectedLevel,
+    selectedTopic,
+    searchQuery,
+    studyDay,
+  ];
 }
 
 /// Ошибка загрузки словаря.

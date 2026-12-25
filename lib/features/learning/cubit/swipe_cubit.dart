@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/core/srs/srs_engine.dart';
+import 'package:my_english_app/core/srs/study_day.dart';
 import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/data/repositories/auth_repository.dart';
 import 'package:my_english_app/data/repositories/progress_repository.dart';
@@ -20,6 +22,7 @@ class SwipeCubit extends Cubit<SwipeState> {
   Map<int, WordProgress> _progressMap = {};
   int _sessionKnowCount = 0;
   int _sessionLearnCount = 0;
+  StudyDay? _testHintDay;
 
   SwipeCubit(
     this._wordsRepository,
@@ -245,6 +248,36 @@ class SwipeCubit extends Cubit<SwipeState> {
     }
   }
 
+  /// Вызывается только после открытия карточек, а не при фоновой загрузке.
+  Future<bool> claimFlipHint() async {
+    if (state is! SwipeLoaded) return false;
+    final uid = _authRepository.currentUid;
+    final created = _authRepository.currentUserCreatedAt?.toLocal();
+    if (uid == null || created == null) return false;
+
+    final day = _progressRepository.studyDay;
+    final now = day.now();
+    // Сравниваем календарные даты, в том числе при переводе часов.
+    final dayIndex = DateTime.utc(now.year, now.month, now.day)
+        .difference(DateTime.utc(created.year, created.month, created.day))
+        .inDays;
+    if (dayIndex < 0 || dayIndex > 1) return false;
+
+    if (day.isTesting) {
+      // При новом запуске теста создаётся другой экземпляр StudyDay.
+      if (identical(_testHintDay, day)) return false;
+      _testHintDay = day;
+      return true;
+    }
+
+    try {
+      return await _settingsRepository.claimFlipHint(uid, dayIndex);
+    } catch (error) {
+      debugPrint('Не удалось сохранить показ подсказки: $error');
+      return false;
+    }
+  }
+
   /// Переворачивает карточку (английский ↔ русский).
   void toggleCardSide() {
     if (state is SwipeLoaded) {
@@ -260,6 +293,7 @@ class SwipeCubit extends Cubit<SwipeState> {
 
   /// Сбрасывает локальное состояние кубита при выходе из аккаунта.
   void reset() {
+    _testHintDay = null;
     _progressMap = {};
     _sessionKnowCount = 0;
     _sessionLearnCount = 0;

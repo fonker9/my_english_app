@@ -8,6 +8,9 @@ abstract class SettingsRepository {
 
   /// Сохраняет настройки пользователя.
   Future<void> saveSettings(UserSettings settings);
+
+  /// Регистрирует первый показ подсказки для этого дня после регистрации.
+  Future<bool> claimFlipHint(String uid, int dayIndex);
 }
 
 /// Реализация [SettingsRepository] поверх [HiveSettingsSource].
@@ -25,4 +28,8 @@ class SettingsRepositoryImpl implements SettingsRepository {
   Future<void> saveSettings(UserSettings settings) {
     return _settingsSource.saveSettings(settings);
   }
+
+  @override
+  Future<bool> claimFlipHint(String uid, int dayIndex) =>
+      _settingsSource.claimFlipHint(uid, dayIndex);
 }
