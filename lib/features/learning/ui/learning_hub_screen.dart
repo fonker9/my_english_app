@@ -7,6 +7,7 @@ import 'package:my_english_app/core/utils/russian_plurals.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
+import 'package:my_english_app/features/learning/ui/review_mode.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
 import 'package:my_english_app/shared/widgets/progress_bar.dart';
@@ -49,12 +50,6 @@ class LearningHubScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Выберите режим тренировки',
-                style: AppTextStyles.screenSubtitle,
-              ),
-              const SizedBox(height: 20),
-
               Expanded(
                 child: BlocBuilder<DictionaryCubit, DictionaryState>(
                   builder: (context, state) {
@@ -66,20 +61,23 @@ class LearningHubScreen extends StatelessWidget {
                         ? state.dueForReviewCount
                         : profile?.dueReviewsCount ?? 0;
                     final reviewed = profile?.stats.todayReviews ?? 0;
-                    final reviewProgress = profile == null
-                        ? null
-                        : _ModeProgress(
-                            current: reviewed,
-                            goal: reviewed + dueCount,
-                            completedLabel: 'Всё повторено!',
-                          );
-
                     return ListView(
                       children: [
-                        _LearningModeCard(
-                          icon: Icons.style_rounded,
-                          accentColor: AppColors.secondary,
-                          title: 'Карточки',
+                        const Text(
+                          'Новые слова',
+                          style: AppTextStyles.sectionTitle,
+                        ),
+                        const SizedBox(height: 12),
+                        _ModeGroup(
+                          modes: [
+                            _ModeRow(
+                              icon: Icons.style_rounded,
+                              accentColor: AppColors.secondary,
+                              title: 'Карточки',
+                              onTap: () =>
+                                  _openMode(context, '/learning/swipe'),
+                            ),
+                          ],
                           progress: profile == null
                               ? null
                               : _ModeProgress(
@@ -91,23 +89,30 @@ class LearningHubScreen extends StatelessWidget {
                                   completedLabel: 'Цель выполнена!',
                                   unseenCount: unseenCount,
                                 ),
-                          onTap: () => _openMode(context, '/learning/swipe'),
                         ),
-                        const SizedBox(height: 16),
-                        _LearningModeCard(
-                          icon: Icons.quiz_rounded,
-                          accentColor: AppColors.primary,
-                          title: 'Квиз',
-                          progress: reviewProgress,
-                          onTap: () => _openMode(context, '/learning/quiz'),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'Повторение',
+                          style: AppTextStyles.sectionTitle,
                         ),
-                        const SizedBox(height: 16),
-                        _LearningModeCard(
-                          icon: Icons.edit_note_rounded,
-                          accentColor: AppColors.levelB2,
-                          title: 'Написание',
-                          progress: reviewProgress,
-                          onTap: () => _openMode(context, '/learning/writing'),
+                        const SizedBox(height: 12),
+                        _ModeGroup(
+                          modes: [
+                            for (final mode in ReviewMode.values)
+                              _ModeRow(
+                                icon: mode.icon,
+                                accentColor: mode.color,
+                                title: mode.title,
+                                onTap: () => _openMode(context, mode.route),
+                              ),
+                          ],
+                          progress: profile == null
+                              ? null
+                              : _ModeProgress(
+                                  current: reviewed,
+                                  goal: reviewed + dueCount,
+                                  completedLabel: 'Всё повторено!',
+                                ),
                         ),
                       ],
                     );
@@ -138,10 +143,12 @@ class _ModeProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (goal == 0) {
+      return const Text('Нет повторений', style: AppTextStyles.wordTranslation);
+    }
     final remaining = goal - current;
-    final completed = goal > 0 && remaining == 0;
+    final completed = remaining == 0;
     final label = switch (unseenCount) {
-      _ when goal == 0 => 'Нет повторений',
       _ when completed => completedLabel,
       0 => 'Нет новых слов',
       final int count when count < remaining =>
@@ -152,7 +159,6 @@ class _ModeProgress extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 14),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -175,8 +181,7 @@ class _ModeProgress extends StatelessWidget {
                 ),
               ],
             ),
-            if (goal > 0)
-              Text('$current из $goal', style: AppTextStyles.swipeResultLabel),
+            Text('$current из $goal', style: AppTextStyles.swipeResultLabel),
           ],
         ),
         const SizedBox(height: 9),
@@ -191,58 +196,92 @@ class _ModeProgress extends StatelessWidget {
   }
 }
 
-class _LearningModeCard extends StatelessWidget {
-  final IconData icon;
-  final Color accentColor;
-  final String title;
-  final Widget? progress;
-  final VoidCallback onTap;
+/// У всех режимов внутри блока один дневной прогресс.
+class _ModeGroup extends StatelessWidget {
+  const _ModeGroup({required this.modes, required this.progress});
 
-  const _LearningModeCard({
-    required this.icon,
-    required this.accentColor,
-    required this.title,
-    required this.progress,
-    required this.onTap,
-  });
+  final List<_ModeRow> modes;
+  final Widget? progress;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: accentColor,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(icon, color: AppColors.background, size: 30),
-                ),
-                const SizedBox(width: 16),
-                Expanded(child: Text(title, style: AppTextStyles.daysOneTitle)),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.primary,
-                  size: 28,
-                ),
-              ],
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (modes.length > 1 && progress != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+              child: progress,
             ),
-            ?progress,
+          for (final mode in modes) ...[
+            if (mode != modes.first)
+              const Divider(
+                height: 1,
+                indent: 20,
+                endIndent: 20,
+                color: AppColors.background,
+              ),
+            InkWell(
+              onTap: mode.onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    mode,
+                    if (modes.length == 1 && progress != null) ...[
+                      const SizedBox(height: 14),
+                      progress!,
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
+    );
+  }
+}
+
+class _ModeRow extends StatelessWidget {
+  const _ModeRow({
+    required this.icon,
+    required this.accentColor,
+    required this.title,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color accentColor;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: accentColor,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Icon(icon, color: AppColors.background, size: 30),
+        ),
+        const SizedBox(width: 16),
+        Expanded(child: Text(title, style: AppTextStyles.daysOneTitle)),
+        const Icon(
+          Icons.chevron_right_rounded,
+          color: AppColors.primary,
+          size: 28,
+        ),
+      ],
     );
   }
 }

@@ -32,12 +32,14 @@ class ProfileLoaded extends ProfileState {
   final int accuracyPercent;
   final int dailyGoal;
   final int dueReviewsCount;
+  final bool hasStartedLearning;
 
   const ProfileLoaded({
     required this.nickname,
     required this.email,
     required this.stats,
     required this.accuracyPercent,
+    required this.hasStartedLearning,
     this.dailyGoal = 5,
     this.dueReviewsCount = 0,
   });
@@ -50,5 +52,6 @@ class ProfileLoaded extends ProfileState {
         accuracyPercent,
         dailyGoal,
         dueReviewsCount,
+        hasStartedLearning,
       ];
 }

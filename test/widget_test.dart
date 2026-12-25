@@ -1220,8 +1220,8 @@ void main() {
         await tester.pumpWidget(const MyApp());
         await tester.pumpAndSettle();
         await tap('Начать обучение');
-        expect(find.text('0 из 15'), findsNWidgets(2));
-        expect(find.text('Осталось 15 слов'), findsNWidgets(2));
+        expect(find.text('0 из 15'), findsOneWidget);
+        expect(find.text('Осталось 15 слов'), findsOneWidget);
         expect(find.textContaining('(SRS)'), findsNothing);
         await tap(mode);
         for (var i = 0; i < 10; i++) {
@@ -1302,21 +1302,21 @@ void main() {
         await tap('На главную');
         expect(find.text('Начать обучение'), findsOneWidget);
         await tap('Начать обучение');
-        expect(find.text('15 из 16'), findsNWidgets(2));
-        expect(find.text('Осталось 1 слово'), findsNWidgets(2));
+        expect(find.text('15 из 16'), findsOneWidget);
+        expect(find.text('Осталось 1 слово'), findsOneWidget);
         List<double?> reviewBars() => tester
             .widgetList<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
             .skip(1)
             .map((bar) => bar.value)
             .toList();
-        expect(reviewBars(), [15 / 16, 15 / 16]);
+        expect(reviewBars(), [15 / 16]);
 
         progress.progressMap.clear();
         progress.emitCloudUpdate(auth.currentUid!);
         await tester.pumpAndSettle();
-        expect(find.text('Всё повторено!'), findsNWidgets(2));
-        expect(find.text('15 из 15'), findsNWidgets(2));
-        expect(reviewBars(), [1.0, 1.0]);
+        expect(find.text('Всё повторено!'), findsOneWidget);
+        expect(find.text('15 из 15'), findsOneWidget);
+        expect(reviewBars(), [1.0]);
       });
     }
   });
@@ -1565,6 +1565,86 @@ void main() {
     );
   });
 
+  group('Главная и режимы обучения', () {
+    late _FakeProgressRepository progress;
+    late _FakeAuthRepository auth;
+
+    setUp(() {
+      auth = _FakeAuthRepository();
+      progress = _FakeProgressRepository();
+      final words = _FakeWordsRepository(const [
+        Word(id: 1, en: 'book', ru: 'книга', level: 'a1'),
+      ]);
+      sl.registerFactory(() => AuthCubit(auth));
+      sl.registerFactory(() => ProfileCubit(progress, auth));
+      sl.registerFactory(() => DictionaryCubit(words, progress, auth));
+    });
+    tearDown(() => sl.reset());
+
+    testWidgets('Новичок видит первый шаг и две группы режимов', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Готовы изучить первые слова?'), findsOneWidget);
+      expect(find.textContaining('продолжить'), findsNothing);
+      expect(find.textContaining('нажмите «Учу»'), findsOneWidget);
+      expect(find.textContaining('повторения выполнены'), findsNothing);
+      expect(find.text('0 / 0'), findsNothing);
+      expect(find.text('Повторение'), findsOneWidget);
+      expect(find.text('Квиз'), findsOneWidget);
+      expect(find.text('Написание'), findsOneWidget);
+
+      final start = find.text('Начать обучение');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      double top(String title) => tester.getTopLeft(find.text(title)).dy;
+      expect(top('Новые слова'), lessThan(top('Карточки')));
+      expect(top('Карточки'), lessThan(top('Повторение')));
+      expect(top('Повторение'), lessThan(top('Квиз')));
+      expect(top('Квиз'), lessThan(top('Написание')));
+      expect(find.text('Нет повторений'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    });
+
+    testWidgets('Очередь, выполненные повторения и день без заданий', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      progress.progressMap[1] = WordProgress(
+        wordId: 1,
+        status: WordStatus.learning,
+        nextReview: now.add(const Duration(days: 1)),
+      );
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Готовы продолжить'), findsOneWidget);
+      expect(find.text('Осталось 1 слово'), findsOneWidget);
+      expect(find.text('0 / 1'), findsOneWidget);
+
+      progress.progressMap[1] = progress.progressMap[1]!.copyWith(
+        status: WordStatus.review,
+        totalCorrect: 1,
+      );
+      progress.stats = UserStats(lastStudyDate: now, todayReviews: 1);
+      progress.emitCloudUpdate(auth.currentUid!);
+      await tester.pumpAndSettle();
+      expect(find.text('На сегодня все повторения выполнены'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+
+      progress.stats = UserStats(
+        lastStudyDate: now.subtract(const Duration(days: 1)),
+      );
+      progress.emitCloudUpdate(auth.currentUid!);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Готовы продолжить'), findsOneWidget);
+      expect(find.text('Сегодня нет слов для повторения'), findsOneWidget);
+      expect(find.textContaining('повторения выполнены'), findsNothing);
+      expect(find.text('0 / 0'), findsNothing);
+    });
+  });
+
   group('Итоги свайп-карточек', () {
     testWidgets('Обучение показывает остаток до дневной цели и доступные слова', (tester) async {
       addTearDown(() => sl.reset());
@@ -1595,7 +1675,7 @@ void main() {
       double? fraction() => tester.widget<LinearProgressIndicator>(
         find.byType(LinearProgressIndicator).first,
       ).value;
-      expect(find.text('Нет повторений'), findsNWidgets(2));
+      expect(find.text('Нет повторений'), findsOneWidget);
       expect(find.text('0 из 0'), findsNothing);
       expect(find.text('Всё повторено!'), findsNothing);
       expect(find.text('Осталось 6 слов'), findsOneWidget);
@@ -1677,7 +1757,7 @@ void main() {
       expect(find.text('За это занятие'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
       expect(find.text('1'), findsOneWidget);
-      expect(find.text('Первое повторение — завтра'), findsOneWidget);
+      expect(find.text('Слова уже можно повторить'), findsOneWidget);
       expect(find.byType(SessionResultScreen), findsNothing);
       expect(find.text('Ещё раз'), findsNothing);
       expect(find.textContaining('%'), findsNothing);
@@ -1704,7 +1784,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Карточки закончились'), findsOneWidget);
       expect(find.text('Цель выполнена!'), findsNothing);
-      expect(find.text('Первое повторение — завтра'), findsNothing);
+      expect(find.text('Слова уже можно повторить'), findsNothing);
       final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
       expect(bar.value, 0.6);
       expect(find.text('На главную').hitTestable(), findsOneWidget);

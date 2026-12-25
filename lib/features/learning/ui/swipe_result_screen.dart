@@ -105,7 +105,7 @@ class SwipeResultScreen extends StatelessWidget {
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
-                  'Первое повторение — завтра',
+                  'Слова уже можно повторить',
                   textAlign: TextAlign.center,
                   style: AppTextStyles.swipeReviewHint,
                 ),

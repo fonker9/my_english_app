@@ -131,6 +131,7 @@ class AppTextStyles {
 
   /// Счётчик прогресса за день («Изучено сегодня: ...»).
   static const TextStyle dailyCounter = TextStyle(
+    fontFamily: fontSfPro,
     fontSize: 16,
     fontWeight: FontWeight.w600,
     color: AppColors.secondary,

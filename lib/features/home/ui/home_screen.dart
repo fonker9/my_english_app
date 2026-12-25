@@ -7,6 +7,7 @@ import 'package:my_english_app/core/utils/russian_plurals.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
+import 'package:my_english_app/features/learning/ui/review_mode.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
 import 'package:my_english_app/shared/widgets/app_button.dart';
@@ -61,6 +62,17 @@ class HomeScreen extends StatelessWidget {
                       : profileState.dueReviewsCount;
                   final dailyGoal = profileState.dailyGoal;
                   final totalReviewsTarget = stats.todayReviews + dueCount;
+                  final isNew =
+                      !profileState.hasStartedLearning && dueCount == 0;
+                  final reviewMessage = switch (dueCount) {
+                    > 0 =>
+                      'Осталось ${RussianPlurals.wordsWithCount(dueCount)}',
+                    _ when stats.todayReviews > 0 =>
+                      'На сегодня все повторения выполнены',
+                    _ when isNew =>
+                      'Чтобы добавить слово для повторения, нажмите «Учу» в карточках.',
+                    _ => 'Сегодня нет слов для повторения',
+                  };
 
                   return SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
@@ -76,8 +88,10 @@ class HomeScreen extends StatelessWidget {
                           style: AppTextStyles.homeGreeting,
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Готовы продолжить изучение английского?',
+                        Text(
+                          isNew
+                              ? 'Готовы изучить первые слова?'
+                              : 'Готовы продолжить изучение английского?',
                           style: AppTextStyles.screenSubtitle,
                         ),
                         const SizedBox(height: 24),
@@ -163,67 +177,81 @@ class HomeScreen extends StatelessWidget {
                                 height: 10,
                                 backgroundColor: AppColors.background,
                               ),
-                              const SizedBox(height: 16),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Повторений',
-                                    style: AppTextStyles.profileStatLabel,
-                                  ),
-                                  Text(
-                                    '${stats.todayReviews} / $totalReviewsTarget',
-                                    style: AppTextStyles.dailyCounter,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              ProgressBar(
-                                current: stats.todayReviews,
-                                total: totalReviewsTarget,
-                                height: 10,
-                                color: AppColors.primary,
-                                backgroundColor: AppColors.background,
-                              ),
+                              if (totalReviewsTarget > 0) ...[
+                                const SizedBox(height: 16),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Повторений',
+                                      style: AppTextStyles.profileStatLabel,
+                                    ),
+                                    Text(
+                                      '${stats.todayReviews} / $totalReviewsTarget',
+                                      style: AppTextStyles.dailyCounter,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                ProgressBar(
+                                  current: stats.todayReviews,
+                                  total: totalReviewsTarget,
+                                  height: 10,
+                                  color: AppColors.primary,
+                                  backgroundColor: AppColors.background,
+                                ),
+                              ],
                             ],
                           ),
                         ),
 
                         const SizedBox(height: 16),
 
-                        // Слова для повторения сегодня
+                        // Режимы работают с одной очередью слов.
                         Container(
                           padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
                             color: AppColors.cardDefault,
                             borderRadius: BorderRadius.circular(24),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.schedule_rounded,
-                                color: AppColors.primary,
-                                size: 30,
+                              const Text(
+                                'Повторение',
+                                style: AppTextStyles.sectionTitle,
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Слова для повторения сегодня',
-                                      style: AppTextStyles.inputLabel,
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 20,
+                                runSpacing: 8,
+                                children: [
+                                  for (final mode in ReviewMode.values)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          mode.icon,
+                                          color: mode.color,
+                                          size: 21,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            mode.title,
+                                            style:
+                                                AppTextStyles.profileStatLabel,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      dueCount > 0
-                                          ? 'Ждут повторения: ${RussianPlurals.wordsWithCount(dueCount)}'
-                                          : 'На сегодня все повторения выполнены',
-                                      style: AppTextStyles.wordTranslation,
-                                    ),
-                                  ],
-                                ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                reviewMessage,
+                                style: AppTextStyles.wordTranslation,
                               ),
                             ],
                           ),

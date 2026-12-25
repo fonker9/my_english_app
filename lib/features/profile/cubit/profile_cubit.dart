@@ -104,6 +104,13 @@ class ProfileCubit extends Cubit<ProfileState> {
           accuracyPercent: accuracyPercent,
           dailyGoal: settings.dailyNewWordsGoal,
           dueReviewsCount: dueCount,
+          // При синхронизации прогресс слов может прийти раньше статистики.
+          hasStartedLearning: stats.lastStudyDate != null ||
+              stats.todayNewWords > 0 ||
+              stats.todayReviews > 0 ||
+              totalLearned > 0 ||
+              totalAnswers > 0 ||
+              progressMap.values.any((p) => p.status != WordStatus.unseen),
         ),
       );
     } catch (e) {
