@@ -912,6 +912,12 @@ void main() {
       await tester.pump();
 
       expect(find.text('apple'), findsOneWidget);
+      await tester.tap(find.text('apple'));
+      await tester.pump();
+      expect(find.text('яблоко'), findsOneWidget);
+      expect(find.text('apple'), findsNothing);
+      expect(find.text('Знаю'), findsOneWidget);
+      expect(find.text('Учу'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       router.dispose();

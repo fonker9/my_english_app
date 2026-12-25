@@ -9,6 +9,8 @@ import 'package:my_english_app/data/models/word.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
+import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Итоговые данные завершённой учебной сессии для передачи на [SessionResultScreen].
 class SessionResult extends Equatable {
@@ -135,80 +137,33 @@ class SessionResultScreen extends StatelessWidget {
                 ...extra.wrongWords.map(
                   (word) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              word.en,
-                              style: AppTextStyles.daysOneTitle,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              word.ru,
-                              textAlign: TextAlign.right,
-                              style: AppTextStyles.wordTranslation,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    child: WordCard.result(word: word),
                   ),
                 ),
               ],
 
               const SizedBox(height: 28),
-              ElevatedButton(
+              AppButton(
+                label: 'Ещё раз',
+                color: AppColors.secondary,
+                radius: 14,
                 onPressed: () {
                   if (extra.retryRoute == '/learning/swipe') {
                     context.read<SwipeCubit>().refreshWords();
                   }
                   context.pushReplacement(extra.retryRoute);
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: AppColors.background,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  'Ещё раз',
-                  style: AppTextStyles.buttonMedium,
-                ),
               ),
               const SizedBox(height: 12),
-              ElevatedButton(
+              AppButton(
+                label: 'На главную',
+                radius: 14,
                 onPressed: () {
                   context.read<ProfileCubit>().loadProfile();
                   context.read<DictionaryCubit>().refreshWords();
                   context.read<SwipeCubit>().refreshWords();
                   context.go('/home');
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  'На главную',
-                  style: AppTextStyles.buttonMedium,
-                ),
               ),
             ],
           ),

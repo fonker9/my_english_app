@@ -5,6 +5,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -186,36 +187,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         }
                       },
                       builder: (context, state) {
-                        return ElevatedButton(
-                          onPressed: state is AuthLoading
-                              ? null
-                              : () {
-                                  if (_formKey.currentState!.validate()) {
-                                    // Вызываем метод signIn
-                                    context.read<AuthCubit>().signIn(
-                                          _emailController.text,
-                                          _passwordController.text,
-                                        );
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: state is AuthLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.background,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Войти',
-                                  style: AppTextStyles.buttonLarge,
-                                ),
+                        return AppButton(
+                          label: 'Войти',
+                          textStyle: AppTextStyles.buttonLarge,
+                          isLoading: state is AuthLoading,
+                          onPressed: () {
+                            if (_formKey.currentState!.validate()) {
+                              context.read<AuthCubit>().signIn(
+                                _emailController.text,
+                                _passwordController.text,
+                              );
+                            }
+                          },
                         );
                       },
                     ),

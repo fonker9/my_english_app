@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/data/models/word.dart';
-import 'package:my_english_app/data/models/word_progress.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/dictionary/ui/dictionary_main_screen.dart';
+import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран списка слов выбранного уровня или темы с тремя секциями статусов.
 class DictionaryLevelScreen extends StatefulWidget {
@@ -186,68 +186,8 @@ class _DictionaryLevelScreenState extends State<DictionaryLevelScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final word = words[index];
-        final status = state.statusOf(word.id);
-
-        final metaParts = <String>[
-          if (word.transcription.isNotEmpty) word.transcription,
-          if (word.partOfSpeech.isNotEmpty) word.partOfSpeech,
-        ];
-
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppColors.surface.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      word.en,
-                      style: AppTextStyles.daysOneTitle,
-                    ),
-                    if (metaParts.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        metaParts.join(' · '),
-                        style: AppTextStyles.cardMeta,
-                      ),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      word.ru,
-                      style: AppTextStyles.wordTranslation,
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                _statusIcon(status),
-                color: status == WordStatus.mastered
-                    ? AppColors.secondary
-                    : AppColors.primary,
-                size: 22,
-              ),
-            ],
-          ),
-        );
+        return WordCard.dictionary(word: word, status: state.statusOf(word.id));
       },
     );
-  }
-
-  IconData _statusIcon(WordStatus status) {
-    switch (status) {
-      case WordStatus.unseen:
-        return Icons.circle_outlined;
-      case WordStatus.learning:
-      case WordStatus.review:
-        return Icons.menu_book_rounded;
-      case WordStatus.mastered:
-        return Icons.check_circle_rounded;
-    }
   }
 }

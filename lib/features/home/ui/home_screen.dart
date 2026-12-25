@@ -9,6 +9,8 @@ import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
 import 'package:my_english_app/features/learning/cubit/swipe_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
+import 'package:my_english_app/shared/widgets/progress_bar.dart';
 
 /// Главный экран-дашборд приложения.
 class HomeScreen extends StatelessWidget {
@@ -58,15 +60,7 @@ class HomeScreen extends StatelessWidget {
                       ? dictState.dueForReviewCount
                       : profileState.dueReviewsCount;
                   final dailyGoal = profileState.dailyGoal;
-                  final newWordsProgress = dailyGoal > 0
-                      ? (stats.todayNewWords / dailyGoal).clamp(0.0, 1.0)
-                      : 0.0;
-
                   final totalReviewsTarget = stats.todayReviews + dueCount;
-                  final reviewsProgress = totalReviewsTarget > 0
-                      ? (stats.todayReviews / totalReviewsTarget)
-                          .clamp(0.0, 1.0)
-                      : 0.0;
 
                   return SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
@@ -163,17 +157,11 @@ class HomeScreen extends StatelessWidget {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  value: newWordsProgress,
-                                  minHeight: 10,
-                                  backgroundColor: AppColors.background,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                    AppColors.secondary,
-                                  ),
-                                ),
+                              ProgressBar(
+                                current: stats.todayNewWords,
+                                total: dailyGoal,
+                                height: 10,
+                                backgroundColor: AppColors.background,
                               ),
                               const SizedBox(height: 16),
                               Row(
@@ -191,17 +179,12 @@ class HomeScreen extends StatelessWidget {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  value: reviewsProgress,
-                                  minHeight: 10,
-                                  backgroundColor: AppColors.background,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                    AppColors.primary,
-                                  ),
-                                ),
+                              ProgressBar(
+                                current: stats.todayReviews,
+                                total: totalReviewsTarget,
+                                height: 10,
+                                color: AppColors.primary,
+                                backgroundColor: AppColors.background,
                               ),
                             ],
                           ),
@@ -249,20 +232,12 @@ class HomeScreen extends StatelessWidget {
                         const SizedBox(height: 28),
 
                         // Кнопка «Начать обучение»
-                        ElevatedButton(
+                        AppButton(
+                          label: 'Начать обучение',
                           onPressed: () => _openLearningHub(context),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: AppColors.background,
-                            padding: const EdgeInsets.symmetric(vertical: 18),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: const Text(
-                            'Начать обучение',
-                            style: AppTextStyles.buttonLarge,
-                          ),
+                          textStyle: AppTextStyles.buttonLarge,
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          radius: 16,
                         ),
                       ],
                     ),

@@ -8,6 +8,9 @@ import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/features/learning/cubit/writing_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/writing_state.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
+import 'package:my_english_app/features/learning/ui/session_widgets.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
+import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран режима «Написание» (пользователь вводит английское слово по русскому переводу).
 class WritingScreen extends StatelessWidget {
@@ -108,28 +111,19 @@ class _WritingViewState extends State<_WritingView> {
             }
 
             if (state is WritingError) {
-              return _buildCenteredMessage(
-                context,
-                title: state.message,
-                buttonLabel: 'Назад',
-                onPressed: () => context.pop(),
-              );
+              return SessionMessage(title: state.message);
             }
 
             if (state is WritingEmpty) {
-              return _buildCenteredMessage(
-                context,
+              return const SessionMessage(
                 title: 'Нет слов для написания',
                 subtitle:
                     'Сначала отметьте новые слова кнопкой «Учу» в карточках или дождитесь времени повторения по SRS.',
-                buttonLabel: 'Назад',
-                onPressed: () => context.pop(),
               );
             }
 
             if (state is WritingLoaded) {
               final word = state.currentWord;
-              final progress = (state.currentIndex + 1) / state.words.length;
               final borderSide = _borderSideForStatus(state.answerStatus);
 
               return SingleChildScrollView(
@@ -140,72 +134,18 @@ class _WritingViewState extends State<_WritingView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_ios,
-                            color: AppColors.primary,
-                          ),
-                          onPressed: () => context.pop(),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Слово ${state.currentIndex + 1} из ${state.words.length}',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.sectionTitle,
-                          ),
-                        ),
-                        const SizedBox(width: 48),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        backgroundColor: AppColors.surface,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.secondary,
-                        ),
-                      ),
+                    SessionHeader(
+                      label: 'Слово',
+                      current: state.currentIndex + 1,
+                      total: state.words.length,
                     ),
                     const SizedBox(height: 24),
 
-                    // Карточка с русским словом и транскрипцией-подсказкой
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 32,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardDefault,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'Напишите слово на английском',
-                            style: AppTextStyles.cardMeta,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            word.ru,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.flashcardWord,
-                          ),
-                          if (word.transcription.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Text(
-                              word.transcription,
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.wordTranslation,
-                            ),
-                          ],
-                        ],
-                      ),
+                    StudyWordCard(
+                      title: 'Напишите слово на английском',
+                      prompt: word.ru,
+                      transcription: word.transcription,
+                      transcriptionGap: 10,
                     ),
                     const SizedBox(height: 24),
 
@@ -259,22 +199,12 @@ class _WritingViewState extends State<_WritingView> {
                       builder: (context, textValue, _) {
                         final canSubmit = !state.isAnswered &&
                             textValue.text.trim().isNotEmpty;
-                        return ElevatedButton(
+                        return AppButton(
+                          label: 'Проверить',
+                          radius: 14,
                           onPressed: canSubmit
                               ? () => _submitAnswer(context.read<WritingCubit>())
                               : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: AppColors.background,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text(
-                            'Проверить',
-                            style: AppTextStyles.buttonMedium,
-                          ),
                         );
                       },
                     ),
@@ -309,53 +239,5 @@ class _WritingViewState extends State<_WritingView> {
       case WritingAnswerStatus.wrong:
         return const BorderSide(color: AppColors.error, width: 2.5);
     }
-  }
-
-  Widget _buildCenteredMessage(
-    BuildContext context, {
-    required String title,
-    String? subtitle,
-    required String buttonLabel,
-    required VoidCallback onPressed,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.sectionHeader,
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.wordTranslation,
-              ),
-            ],
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: onPressed,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.background,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(buttonLabel, style: AppTextStyles.buttonMedium),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

@@ -5,6 +5,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/auth/cubit/auth_state.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -214,39 +215,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       },
                       // builder отвечает только за прорисовку внешнего вида кнопки
                       builder: (context, state) {
-                        return ElevatedButton(
-                          // Если идет загрузка (state is AuthLoading), передаем в onPressed значение null.
-                          onPressed: state is AuthLoading
-                              ? null
-                              : () {
-                                  if (_formKey.currentState!.validate()) {
-                                    // Вызываем метод Cubit, передавая данные из контроллеров
-                                    context.read<AuthCubit>().signUp(
-                                          _emailController.text,
-                                          _passwordController.text,
-                                          _nicknameController.text,
-                                        );
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: state is AuthLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.background,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Text(
-                                  'Зарегистрироваться',
-                                  maxLines: 1,
-                                  style: AppTextStyles.buttonMedium,
-                                ),
+                        return AppButton(
+                          label: 'Зарегистрироваться',
+                          maxLines: 1,
+                          isLoading: state is AuthLoading,
+                          onPressed: () {
+                            if (_formKey.currentState!.validate()) {
+                              context.read<AuthCubit>().signUp(
+                                _emailController.text,
+                                _passwordController.text,
+                                _nicknameController.text,
+                              );
+                            }
+                          },
                         );
                       },
                     ),

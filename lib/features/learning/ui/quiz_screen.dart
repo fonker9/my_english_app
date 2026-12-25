@@ -8,6 +8,8 @@ import 'package:my_english_app/core/di/service_locator.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_cubit.dart';
 import 'package:my_english_app/features/learning/cubit/quiz_state.dart';
 import 'package:my_english_app/features/learning/ui/session_result_screen.dart';
+import 'package:my_english_app/features/learning/ui/session_widgets.dart';
+import 'package:my_english_app/shared/widgets/word_card.dart';
 
 /// Экран квиза (4 варианта ответа, смешанное направление en ↔ ru).
 class QuizScreen extends StatelessWidget {
@@ -79,28 +81,20 @@ class _QuizViewState extends State<_QuizView> {
             }
 
             if (state is QuizError) {
-              return _buildCenteredMessage(
-                context,
-                title: state.message,
-                buttonLabel: 'Назад',
-                onPressed: () => context.pop(),
-              );
+              return SessionMessage(title: state.message);
             }
 
             if (state is QuizEmpty) {
-              return _buildCenteredMessage(
-                context,
+              return const SessionMessage(
                 title: 'Нет слов для повторения',
                 subtitle:
                     'Сначала отметьте новые слова кнопкой «Учу» в карточках или возвращайтесь по расписанию повторений.',
-                buttonLabel: 'Назад',
-                onPressed: () => context.pop(),
               );
             }
 
             if (state is QuizLoaded) {
               final question = state.currentQuestion;
-              final progress = (state.currentIndex + 1) / state.questions.length;
+              final enToRu = question.direction == QuizDirection.enToRu;
 
               return Padding(
                 padding: const EdgeInsets.symmetric(
@@ -110,75 +104,19 @@ class _QuizViewState extends State<_QuizView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_ios,
-                            color: AppColors.primary,
-                          ),
-                          onPressed: () => context.pop(),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Вопрос ${state.currentIndex + 1} из ${state.questions.length}',
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.sectionTitle,
-                          ),
-                        ),
-                        const SizedBox(width: 48),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 8,
-                        backgroundColor: AppColors.surface,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.secondary,
-                        ),
-                      ),
+                    SessionHeader(
+                      label: 'Вопрос',
+                      current: state.currentIndex + 1,
+                      total: state.questions.length,
                     ),
                     const SizedBox(height: 24),
 
-                    // Карточка со словом-вопросом
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 32,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardDefault,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            question.direction == QuizDirection.enToRu
-                                ? 'Выберите перевод на русский'
-                                : 'Выберите перевод на английский',
-                            style: AppTextStyles.cardMeta,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            question.prompt,
-                            textAlign: TextAlign.center,
-                            style: AppTextStyles.flashcardWord,
-                          ),
-                          if (question.direction == QuizDirection.enToRu &&
-                              question.word.transcription.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              question.word.transcription,
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.wordTranslation,
-                            ),
-                          ],
-                        ],
-                      ),
+                    StudyWordCard(
+                      title: enToRu
+                          ? 'Выберите перевод на русский'
+                          : 'Выберите перевод на английский',
+                      prompt: question.prompt,
+                      transcription: enToRu ? question.word.transcription : '',
                     ),
                     const SizedBox(height: 24),
 
@@ -256,53 +194,5 @@ class _QuizViewState extends State<_QuizView> {
       return AppTextStyles.quizOptionSelected;
     }
     return AppTextStyles.quizOption;
-  }
-
-  Widget _buildCenteredMessage(
-    BuildContext context, {
-    required String title,
-    String? subtitle,
-    required String buttonLabel,
-    required VoidCallback onPressed,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.sectionHeader,
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.wordTranslation,
-              ),
-            ],
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: onPressed,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.background,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(buttonLabel, style: AppTextStyles.buttonMedium),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

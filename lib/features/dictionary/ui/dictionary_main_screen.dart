@@ -5,6 +5,7 @@ import 'package:my_english_app/app/theme/app_colors.dart';
 import 'package:my_english_app/app/theme/app_text_styles.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_cubit.dart';
 import 'package:my_english_app/features/dictionary/cubit/dictionary_state.dart';
+import 'package:my_english_app/shared/widgets/progress_bar.dart';
 
 /// Главный экран словаря с переключением «По уровням» и «По темам».
 class DictionaryMainScreen extends StatelessWidget {
@@ -125,7 +126,6 @@ class DictionaryMainScreen extends StatelessWidget {
         final badgeColor = AppColors.levelColor(levelName);
         final totalCount = state.totalWordsForLevel(levelName);
         final masteredCount = state.masteredWordsForLevel(levelName);
-        final progress = totalCount > 0 ? masteredCount / totalCount : 0.0;
 
         return GestureDetector(
           onTap: () {
@@ -173,14 +173,12 @@ class DictionaryMainScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 6,
-                          backgroundColor: AppColors.background,
-                          valueColor: AlwaysStoppedAnimation<Color>(badgeColor),
-                        ),
+                      ProgressBar(
+                        current: masteredCount,
+                        total: totalCount,
+                        height: 6,
+                        color: badgeColor,
+                        backgroundColor: AppColors.background,
                       ),
                     ],
                   ),
@@ -211,7 +209,6 @@ class DictionaryMainScreen extends StatelessWidget {
         final topic = topics[index];
         final totalCount = state.totalWordsForTopic(topic);
         final masteredCount = state.masteredWordsForTopic(topic);
-        final progress = totalCount > 0 ? masteredCount / totalCount : 0.0;
 
         return GestureDetector(
           onTap: () {
@@ -263,16 +260,11 @@ class DictionaryMainScreen extends StatelessWidget {
                         style: AppTextStyles.cardMeta,
                       ),
                       const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 6,
-                          backgroundColor: AppColors.background,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.secondary,
-                          ),
-                        ),
+                      ProgressBar(
+                        current: masteredCount,
+                        total: totalCount,
+                        height: 6,
+                        backgroundColor: AppColors.background,
                       ),
                     ],
                   ),

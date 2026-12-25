@@ -7,6 +7,7 @@ import 'package:my_english_app/core/utils/russian_plurals.dart';
 import 'package:my_english_app/features/auth/cubit/auth_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_cubit.dart';
 import 'package:my_english_app/features/profile/cubit/profile_state.dart';
+import 'package:my_english_app/shared/widgets/app_button.dart';
 
 /// Экран профиля пользователя со статистикой и навигацией в настройки.
 class ProfileScreen extends StatelessWidget {
@@ -140,42 +141,19 @@ class ProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 32),
 
-                    ElevatedButton.icon(
+                    AppButton(
+                      label: 'Настройки',
+                      icon: Icons.settings_rounded,
+                      color: AppColors.secondary,
                       onPressed: () => context.push('/settings'),
-                      icon: const Icon(Icons.settings_rounded),
-                      label: const Text(
-                        'Настройки',
-                        style: AppTextStyles.buttonMedium,
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.secondary,
-                        foregroundColor: AppColors.background,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
                     ),
 
                     const SizedBox(height: 12),
 
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        context.read<AuthCubit>().signOut();
-                      },
-                      icon: const Icon(Icons.logout_rounded),
-                      label: const Text(
-                        'Выйти',
-                        style: AppTextStyles.buttonMedium,
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: AppColors.background,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                    AppButton(
+                      label: 'Выйти',
+                      icon: Icons.logout_rounded,
+                      onPressed: () => context.read<AuthCubit>().signOut(),
                     ),
                   ],
                 ),
